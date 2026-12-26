@@ -368,7 +368,7 @@ function LootView.render(self: LootView)
 		-- On your right as you see it, a step ahead, so it is never between you and the camera.
 		local ahead = (root.Position - camera) * Vector3.new(1, 0, 1)
 		ahead = if ahead.Magnitude > 0.5 then ahead.Unit else root.CFrame.LookVector
-		local rest = root.CFrame.Rotation + root.Position + ahead * 2 + ahead:Cross(Vector3.yAxis) * 5.5
+		local rest = root.CFrame.Rotation + root.Position + ahead * 0.5 + ahead:Cross(Vector3.yAxis) * 8
 		local gap = (rest.Position - self.pet.at.Position).Magnitude
 		local alpha = if gap > 60 then 1 else 0.12
 		self.pet:show(self.pet.at:Lerp(rest, alpha), gap > 1, false)

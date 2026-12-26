@@ -1,6 +1,6 @@
 --!strict
 -- Giant #1. Sits slumped with its legs out towards the camp, one palm open on its knee.
--- Faces -Z. Grey-box shapes only: M2 replaces the parts list, not the skeleton.
+-- Faces -Z. The parts here are what you climb, and what the server measures. MossbackLook adds everything decorative.
 
 local GiantTypes = require(script.Parent.GiantTypes)
 
@@ -88,70 +88,70 @@ local poses: { [string]: Pose } = {
 poses.StompDown = table.clone(poses.Stomp)
 poses.StompDown.footR = poses.Stand.footR
 
-local SKIN = Color3.fromRGB(186, 140, 110)
-local CLOTH = Color3.fromRGB(120, 128, 122)
-local CLOTH_DARK = Color3.fromRGB(92, 98, 100)
-local BOOT = Color3.fromRGB(110, 90, 78)
-local BEARD = Color3.fromRGB(176, 172, 160)
-local METAL = Color3.fromRGB(150, 150, 156)
+local rgb = Color3.fromRGB
+local SKIN = rgb(226, 146, 98)
+local SHIRT = rgb(62, 128, 176)
+local SHIRT_DARK = rgb(48, 100, 148)
+local TROUSERS = rgb(122, 82, 156)
+local TROUSERS_DARK = rgb(98, 62, 130)
+local LEATHER = rgb(142, 86, 52)
+local LEATHER_DARK = rgb(94, 56, 40)
+local WOOL = rgb(244, 224, 186)
+local BEARD = rgb(104, 170, 74)
+local CROWN = rgb(255, 200, 61)
 
+local CLOTH, WOVEN = Enum.Material.Fabric, Enum.Material.Leather
 local parts: { PartDef } = {}
 
-local function add(name: string, bone: string, zone: string?, color: Color3, size: Vector3, offset: CFrame, shape: Enum.PartType?)
-	table.insert(parts, { name = name, bone = bone, zone = zone, color = color, size = size, offset = offset, shape = shape })
+local function add(name: string, bone: string, zone: string?, color: Color3, size: Vector3, offset: CFrame, material: Enum.Material?, hidden: boolean?)
+	table.insert(parts, { name = name, bone = bone, zone = zone, color = color, size = size, offset = offset, material = material, hidden = hidden })
 end
 
 -- Trunk
-add("Hips", "Pelvis", "Belt", CLOTH_DARK, Vector3.new(86, 40, 58), CFrame.new(0, 19, 0))
-add("BeltBand", "Belly", "Belt", BOOT, Vector3.new(94, 12, 68), CFrame.new(0, 2, 0))
-add("Buckle", "Belly", "Belt", METAL, Vector3.new(26, 18, 8), CFrame.new(0, 3, -35))
-add("BellyMass", "Belly", "Pocket", CLOTH, Vector3.new(90, 46, 64), CFrame.new(0, 26, -2))
-add("PocketLip", "Belly", "Pocket", CLOTH_DARK, Vector3.new(30, 4, 14), CFrame.new(24, 20, -40))
-add("PocketFront", "Belly", "Pocket", CLOTH_DARK, Vector3.new(30, 18, 3), CFrame.new(24, 13, -46))
-add("ChestMass", "Chest", "Beard", CLOTH, Vector3.new(96, 54, 60), CFrame.new(0, 25, 0))
-add("ShoulderL", "Chest", "Beard", CLOTH_DARK, Vector3.new(34, 14, 48), CFrame.new(-56, 50, 0))
-add("ShoulderR", "Chest", "Beard", CLOTH_DARK, Vector3.new(34, 14, 48), CFrame.new(56, 50, 0))
+add("Hips", "Pelvis", "Belt", TROUSERS, Vector3.new(86, 40, 58), CFrame.new(0, 19, 0), CLOTH)
+add("BeltBand", "Belly", "Belt", LEATHER, Vector3.new(94, 12, 68), CFrame.new(0, 2, 0), WOVEN)
+add("Buckle", "Belly", "Belt", LEATHER_DARK, Vector3.new(26, 18, 8), CFrame.new(0, 3, -35), WOVEN)
+add("BellyMass", "Belly", "Pocket", SHIRT, Vector3.new(90, 46, 64), CFrame.new(0, 26, -2), CLOTH)
+add("PocketLip", "Belly", "Pocket", WOOL, Vector3.new(30, 4, 14), CFrame.new(24, 20, -40), CLOTH)
+add("PocketFront", "Belly", "Pocket", SHIRT_DARK, Vector3.new(30, 18, 3), CFrame.new(24, 13, -46), CLOTH)
+add("ChestMass", "Chest", "Beard", SHIRT, Vector3.new(96, 54, 60), CFrame.new(0, 25, 0), CLOTH)
+add("ShoulderL", "Chest", "Beard", SHIRT_DARK, Vector3.new(34, 14, 48), CFrame.new(-56, 50, 0), CLOTH)
+add("ShoulderR", "Chest", "Beard", SHIRT_DARK, Vector3.new(34, 14, 48), CFrame.new(56, 50, 0), CLOTH)
 
--- Head
+-- Head. The nose and brow are hidden here because the face draws rounder ones over them.
 add("Skull", "Head", "Ear", SKIN, Vector3.new(56, 56, 56), CFrame.new(0, 30, 0))
 add("Neck", "Head", "Ear", SKIN, Vector3.new(54, 16, 54), CFrame.new(0, -4, 0))
-add("Brow", "Head", "Ear", BEARD, Vector3.new(50, 6, 10), CFrame.new(0, 42, -30))
-add("Nose", "Head", "Ear", SKIN, Vector3.new(14, 16, 18), CFrame.new(0, 29, -35))
-for _, side in { -1, 1 } do
-	add("Eye" .. side, "Head", "Ear", Color3.fromRGB(240, 236, 220), Vector3.new(13, 9, 2), CFrame.new(side * 14, 36, -28.4))
-	add("Pupil" .. side, "Head", "Ear", Color3.fromRGB(40, 36, 48), Vector3.new(5, 7, 1), CFrame.new(side * 13, 36, -29.4))
-	add("Lid" .. side, "Head", "Ear", SKIN, Vector3.new(14, 10, 3), CFrame.new(side * 14, 36, -29))
-end
-add("NoseHair", "Head", "Ear", BOOT, Vector3.new(1.4, 14, 1.4), CFrame.new(9, 20, -42) * deg(0, 0, 6))
+add("Brow", "Head", "Ear", BEARD, Vector3.new(50, 6, 10), CFrame.new(0, 49, -30), nil, true)
+add("Nose", "Head", "Ear", SKIN, Vector3.new(14, 16, 18), CFrame.new(0, 29, -35), nil, true)
+add("NoseHair", "Head", "Ear", LEATHER_DARK, Vector3.new(1.6, 14, 1.6), CFrame.new(9, 18, -42) * deg(0, 0, 6))
 add("EarL", "Head", "Ear", SKIN, Vector3.new(12, 24, 18), CFrame.new(-33, 30, 2))
 add("EarR", "Head", "Ear", SKIN, Vector3.new(12, 24, 18), CFrame.new(33, 30, 2))
 add("BeardTop", "Head", "Beard", BEARD, Vector3.new(50, 20, 18), CFrame.new(0, 10, -30))
 add("BeardMid", "Head", "Beard", BEARD, Vector3.new(42, 26, 16), CFrame.new(0, -10, -34) * deg(-8))
 add("BeardTip", "Head", "Beard", BEARD, Vector3.new(26, 24, 14), CFrame.new(0, -31, -38) * deg(-10))
-add("CrownBase", "Head", "Crown", METAL, Vector3.new(64, 8, 64), CFrame.new(0, 61, 0))
+add("CrownBase", "Head", "Crown", CROWN, Vector3.new(64, 8, 64), CFrame.new(0, 61, 0))
 for index = 0, 5 do
-	add("CrownSpike" .. index, "Head", "Crown", METAL, Vector3.new(10, 16, 6),
+	add("CrownSpike" .. index, "Head", "Crown", CROWN, Vector3.new(10, 16, 6),
 		CFrame.new(0, 72, 0) * deg(0, 30 + index * 60) * CFrame.new(0, 0, -28))
 end
 
 -- Limbs, mirrored
 for _, side in { "L", "R" } do
 	local sign = if side == "L" then -1 else 1
-	add("Bicep" .. side, "UpperArm" .. side, "Beard", CLOTH, Vector3.new(28, 74, 28), CFrame.new(0, -34, 0))
-	add("Sleeve" .. side, "ForeArm" .. side, "Hand", CLOTH, Vector3.new(30, 62, 30), CFrame.new(0, -29, 0))
+	add("Bicep" .. side, "UpperArm" .. side, "Beard", SHIRT, Vector3.new(28, 74, 28), CFrame.new(0, -34, 0), CLOTH)
+	add("Sleeve" .. side, "ForeArm" .. side, "Hand", SHIRT, Vector3.new(30, 62, 30), CFrame.new(0, -29, 0), CLOTH)
 	add("Palm" .. side, "Hand" .. side, "Hand", SKIN, Vector3.new(40, 9, 38), CFrame.new(0, -2, -18))
 	add("Thumb" .. side, "Hand" .. side, "Hand", SKIN, Vector3.new(9, 9, 22), CFrame.new(sign * -23, 3, -16) * deg(18))
 	for finger = 0, 3 do
 		add("Finger" .. finger .. side, "Hand" .. side, "Hand", SKIN, Vector3.new(8.5, 8, 22),
 			CFrame.new(-15 + finger * 10, 1, -44) * deg(22))
 	end
-	add("Thigh" .. side, "Thigh" .. side, "Pocket", CLOTH_DARK, Vector3.new(36, 72, 36), CFrame.new(0, -32, 0))
-	add("Shin" .. side, "Shin" .. side, "Boot", BOOT, Vector3.new(34, 58, 34), CFrame.new(0, -28, 0))
-	add("BootCuff" .. side, "Shin" .. side, "Boot", CLOTH_DARK, Vector3.new(42, 10, 42), CFrame.new(0, -10, 0))
-	add("BootFoot" .. side, "Foot" .. side, "Boot", BOOT, Vector3.new(38, 26, 66), CFrame.new(0, -10, -16))
-	add("BootSole" .. side, "Foot" .. side, "Boot", CLOTH_DARK, Vector3.new(42, 6, 70), CFrame.new(0, -21, -16))
+	add("Thigh" .. side, "Thigh" .. side, "Pocket", TROUSERS, Vector3.new(36, 72, 36), CFrame.new(0, -32, 0), CLOTH)
+	add("Shin" .. side, "Shin" .. side, "Boot", LEATHER, Vector3.new(34, 58, 34), CFrame.new(0, -28, 0), WOVEN)
+	add("BootCuff" .. side, "Shin" .. side, "Boot", WOOL, Vector3.new(42, 10, 42), CFrame.new(0, -10, 0), CLOTH)
+	add("BootFoot" .. side, "Foot" .. side, "Boot", LEATHER, Vector3.new(38, 26, 66), CFrame.new(0, -10, -16), WOVEN)
+	add("BootSole" .. side, "Foot" .. side, "Boot", LEATHER_DARK, Vector3.new(42, 6, 70), CFrame.new(0, -21, -16), WOVEN)
 end
-
 local def: GiantTypes.GiantDef = {
 	id = "Mossback",
 	displayName = "Old Mossback",

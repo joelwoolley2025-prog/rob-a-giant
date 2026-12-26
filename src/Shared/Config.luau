@@ -66,11 +66,8 @@ return {
 		knock = 62,
 		near = 88,
 	},
-	strength = {
-		start = 1,
-		step = 0.5,
-		max = 4,
-		firstCost = 60,
-		costGrowth = 2.1,
+	income = {
+		pieces = 8, -- your best banked pieces keep earning
+		share = 0.005, -- of their value, every second
 	},
 }

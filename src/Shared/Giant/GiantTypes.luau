@@ -29,9 +29,24 @@ export type PartDef = {
 	size: Vector3,
 	offset: CFrame,
 	color: Color3,
-	shape: Enum.PartType?,
+	material: Enum.Material?,
+	hidden: boolean?, -- climbed on but not drawn, because the look draws something rounder there
 	zone: string?,
 	solid: boolean?, -- defaults to true
+}
+
+-- Decoration: moves with its bone, but nothing ever touches it.
+export type DressDef = {
+	kind: string, -- a Shapes function: "box", "sharp", "blob", "rod", "wedge" or "prop"
+	bone: string,
+	size: Vector3,
+	offset: CFrame,
+	color: Color3,
+	material: Enum.Material?,
+	prop: string?,
+	tag: string?, -- lets the face find the piece again
+	clear: number?, -- transparency
+	shadow: boolean?,
 }
 
 export type Skeleton = {

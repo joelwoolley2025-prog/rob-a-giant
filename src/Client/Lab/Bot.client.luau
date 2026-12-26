@@ -56,12 +56,12 @@ RunService.PreAnimation:Connect(function()
 		if view.state == "Carried" and os.clock() - view.blendAt > 0.6 and not loot.climbing then
 			local frame = loot:carryFrame(view)
 			if frame then
-				local gap = ((view.part.Position - frame.Position) * Vector3.new(1, 0, 1)).Magnitude
+				local gap = ((view.shown.Position - frame.Position) * Vector3.new(1, 0, 1)).Magnitude
 				if gap > counts.worstGap then
 					counts.worstGap = gap
 					if gap > 3 and #counts.gapNotes < 6 then
 						table.insert(counts.gapNotes, string.format("%.1fs %s gap %.0f carriers %s mode %s part (%.0f %.0f %.0f) frame (%.0f %.0f %.0f) blend %.1fs ago", os.clock() - began, view.id, gap,
-							table.concat(view.carriers, "+"), mover.mode, view.part.Position.X, view.part.Position.Y, view.part.Position.Z, frame.X, frame.Y, frame.Z, os.clock() - view.blendAt))
+							table.concat(view.carriers, "+"), mover.mode, view.shown.Position.X, view.shown.Position.Y, view.shown.Position.Z, frame.X, frame.Y, frame.Z, os.clock() - view.blendAt))
 					end
 				end
 			end
@@ -165,19 +165,19 @@ task.spawn(function()
 		if not wanted then
 			continue
 		end
-		mover:place(CFrame.new(wanted.part.Position + wanted.part.CFrame.UpVector * 4 + Vector3.new(0, 3, 0)))
+		mover:place(CFrame.new(wanted.shown.Position + wanted.shown.UpVector * 4 + Vector3.new(0, 3, 0)))
 		task.wait(0.4)
 		local tries = 0
 		while wanted.state == "Stuck" and tries < 6 and not loot:mine() do
 			tries += 1
-			mover:place(CFrame.new(wanted.part.Position + wanted.part.CFrame.UpVector * 4 + Vector3.new(0, 2, 0)))
+			mover:place(CFrame.new(wanted.shown.Position + wanted.shown.UpVector * 4 + Vector3.new(0, 2, 0)))
 			interact.target = wanted
 			interact:use()
 			counts.pry += 1
 			-- Hold still beside it, wherever the giant moves it.
 			local hold = RunService.PreSimulation:Connect(function()
 				if mover.root and mover.mode ~= "Down" then
-					mover:place(CFrame.new(wanted.part.Position + wanted.part.CFrame.UpVector * 3 + Vector3.new(0, 1, 0)))
+					mover:place(CFrame.new(wanted.shown.Position + wanted.shown.UpVector * 3 + Vector3.new(0, 1, 0)))
 				end
 			end)
 			untilBeat(1)
@@ -186,7 +186,7 @@ task.spawn(function()
 			task.wait(0.5)
 		end
 		if not loot:mine() and (wanted.state == "Loose" or (wanted.state == "Carried" and wanted.def.weight >= 2)) then
-			local lead = wanted.part.Position
+			local lead = wanted.shown.Position
 			mover:place(CFrame.new(lead + Vector3.new(3, 0, 3)))
 			Net.event("Grab"):FireServer(wanted.id)
 			task.wait(0.6)

@@ -9,22 +9,37 @@ local Fx = require(script.Parent.Fx)
 local GiantBody = require(script.Parent.GiantBody)
 local GiantGeometry = require(ReplicatedStorage.Shared.Giant.GiantGeometry)
 local Goblin = require(script.Parent.Goblin)
+local Island = require(ReplicatedStorage.Shared.Island)
+local Juice = require(script.Parent.Juice)
+local Kit = require(script.Parent.Kit)
+local Look = require(ReplicatedStorage.Shared.Look)
 local LootDefs = require(ReplicatedStorage.Shared.Loot.LootDefs)
+local PropDefs = require(ReplicatedStorage.Shared.PropDefs)
+local Shapes = require(ReplicatedStorage.Shared.Shapes)
 
 local BLEND = 0.35
-local SHELF = Vector3.new(-40, 1.6, -234)
+local LEAP = 16 -- how high banked loot arcs on its way to the display
+local RIGHT_WAY_UP = CFrame.Angles(0, math.pi, 0) * CFrame.Angles(math.rad(90), 0, 0) -- lays an upright mesh on its back
 
 export type View = {
 	id: string,
+	kind: string,
 	node: Instance,
 	def: LootDefs.LootDef,
 	part: BasePart,
+	look: CFrame, -- from the space the loot takes up to the mesh inside it
+	mesh: SpecialMesh,
+	tint: Vector3,
+	tag: BillboardGui,
+	tagLine: TextLabel,
+	beam: BasePart?,
 	state: string,
 	key: string, -- changes whenever the loot starts being somewhere new
 	carriers: { string },
 	shown: CFrame,
 	blend: CFrame, -- where it was, relative to where it is now
 	blendAt: number,
+	blendFor: number,
 	fallFrom: Vector3?,
 	fallAt: number,
 	fallTime: number,
@@ -44,6 +59,9 @@ export type LootView = typeof(setmetatable({} :: {
 	prying: string?,
 	pryGlow: number,
 	climbing: boolean, -- this player is on a wall, so what they hold goes on their back
+	strain: number, -- 0 to 1 while hauling something heavy
+	target: string?, -- its label hides behind the prompt
+	onPlinth: ((View, Vector3) -> ())?,
 }, LootView))
 
 function LootView.new(body: GiantBody.GiantBody): LootView
@@ -52,6 +70,7 @@ function LootView.new(body: GiantBody.GiantBody): LootView
 	folder.Parent = workspace
 	local self = setmetatable({
 		body = body, folder = folder, views = {}, pet = Goblin.new(folder), prying = nil, pryGlow = 0, climbing = false,
+		strain = 0, target = nil, onPlinth = nil,
 	}, LootView)
 	local source = ReplicatedStorage:WaitForChild("Loot")
 	source.ChildAdded:Connect(function(node)
@@ -61,6 +80,9 @@ function LootView.new(body: GiantBody.GiantBody): LootView
 		local view = self.views[node]
 		if view then
 			view.part:Destroy()
+			if view.beam then
+				view.beam:Destroy()
+			end
 			for _, goblin in view.goblins do
 				goblin:destroy()
 			end
@@ -73,27 +95,63 @@ function LootView.new(body: GiantBody.GiantBody): LootView
 	return self
 end
 
+-- Rarity, name, value: three fat lines floating over everything worth taking.
+local function label(part: BasePart, def: LootDefs.LootDef, rarity: Look.Rarity): (BillboardGui, TextLabel)
+	local big = 1 + rarity.order * 0.12
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Label"
+	gui.Size = UDim2.fromScale(8 * big, 3.9 * big)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, math.max(def.size.X, def.size.Y, def.size.Z) * 0.5 + 1.9 * big, 0)
+	gui.AlwaysOnTop = rarity.order >= 5 -- the rest hide behind the giant, or the screen is all labels
+	gui.LightInfluence = 0
+	gui.DistanceLowerLimit = 34 -- stops it filling the screen when you stand next to it
+	gui.MaxDistance = if rarity.order >= 6 then 900 elseif rarity.order >= 5 then 240 else 85 + rarity.order * 12
+	local lines = {
+		{ string.upper(rarity.name), rarity.color, 0, 0.27 }, { def.name, Color3.new(1, 1, 1), 0.26, 0.4 },
+		{ Look.short(def.value) .. " coins", Look.GOLD, 0.66, 0.32 },
+	}
+	local last: TextLabel
+	for _, line in lines do
+		last = Kit.text(gui, line[1] :: string, 20, line[2] :: Color3, {
+			Position = UDim2.fromScale(0, line[3] :: number), Size = UDim2.fromScale(1, line[4] :: number), TextScaled = true,
+		})
+	end
+	gui.Adornee = part
+	gui.Parent = part
+	return gui, last
+end
+
 function LootView.add(self: LootView, node: Instance)
 	local kind = node:GetAttribute("Kind") :: string
 	local def = LootDefs[kind]
-	local part = Instance.new("Part")
+	local prop = PropDefs[kind]
+	local rarity = Look.RARITY[def.rarity]
+	local size = if prop.flat then Vector3.new(def.size.X, def.size.Z, def.size.Y) else def.size
+	local part = Shapes.decor(Shapes.prop(kind, size, CFrame.identity), true)
 	part.Name = node.Name
-	part.Size = def.size
-	part.Shape = def.shape or Enum.PartType.Block
-	part.Color = def.color
-	part.Material = if def.awakeOnly then Enum.Material.Neon else Enum.Material.SmoothPlastic
-	part.Anchored = true
-	part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
-	if def.awakeOnly then
+	if rarity.order >= 3 then
+		Juice.twinkle(part, rarity.color, rarity.order - 1, rarity.order * 1.6)
+	end
+	local beam: BasePart? = nil
+	if rarity.order >= 5 then
+		-- A column of light you can see from the other side of the island
+		local wide = if rarity.order >= 6 then 7 else 3
+		local made = Shapes.decor(Shapes.rod(Vector3.new(260, wide, wide), CFrame.identity, rarity.color, Enum.Material.Neon))
+		made.Transparency = 0.78
+		made.Parent = self.folder
+		beam = made
 		local light = Instance.new("PointLight")
-		light.Color, light.Range, light.Brightness = def.color, 26, 1
+		light.Color, light.Range, light.Brightness = rarity.color, 34, 1.2
 		light.Parent = part
 	end
 	part.Parent = self.folder
+	local tag, tagLine = label(part, def, rarity)
 	local from = node:GetAttribute("From") :: Vector3?
 	self.views[node] = {
-		id = node.Name, node = node, def = def, part = part, state = "", key = "", carriers = {},
-		shown = if from then CFrame.new(from) else CFrame.identity, blend = CFrame.identity, blendAt = 0,
+		id = node.Name, kind = kind, node = node, def = def, part = part, look = if prop.flat then RIGHT_WAY_UP else CFrame.identity,
+		mesh = part:FindFirstChildOfClass("SpecialMesh") :: SpecialMesh, tint = prop.tint, tag = tag, tagLine = tagLine, beam = beam,
+		state = "", key = "", carriers = {},
+		shown = if from then CFrame.new(from) else CFrame.identity, blend = CFrame.identity, blendAt = 0, blendFor = BLEND,
 		fallFrom = from, fallAt = 0, fallTime = 0, goblins = {},
 	}
 end
@@ -118,6 +176,19 @@ function LootView.mine(self: LootView): (View?, number)
 	return nil, 0
 end
 
+-- Everyone with something over their head, for posing their arms.
+function LootView.carriers(self: LootView): { [string]: View }
+	local list = {}
+	for _, view in self.views do
+		if view.state == "Carried" then
+			for _, id in view.carriers do
+				list[id] = view
+			end
+		end
+	end
+	return list
+end
+
 function LootView.strength(_self: LootView, view: View): number
 	local total = 0
 	for _, id in view.carriers do
@@ -138,15 +209,18 @@ function LootView.carryFrame(_self: LootView, view: View): (CFrame?, { Vector3 }
 	return lead and CarryMath.frame(lead.CFrame, slots), slots
 end
 
-local function shelfPlace(slot: number, size: Vector3): CFrame
-	local index = (slot - 1) % 18
-	return CFrame.new(SHELF + Vector3.new((index % 6) * 16, size.Y / 2, -(index // 6) * 11))
+-- On show: standing up, slowly turning, facing whoever walks past.
+local function onDisplay(view: View, slot: number, now: number): CFrame
+	local tall = view.look:VectorToObjectSpace(view.def.size):Abs().Y
+	local turn = CFrame.Angles(0, math.pi + math.sin(now * 0.6 + slot) * 0.5, 0)
+	return CFrame.new(Island.plinth(slot) + Vector3.new(0, tall / 2 + 0.3, 0)) * turn * view.look:Inverse()
 end
 
 local glowing: View? = nil -- the piece lit up by a pry, so it can be put back afterwards
 
 function LootView.render(self: LootView)
 	local now = os.clock()
+	local camera = workspace.CurrentCamera.CFrame.Position
 	local petBusy = false
 	for node, view in self.views do
 		local state = node:GetAttribute("State") :: string
@@ -168,6 +242,12 @@ function LootView.render(self: LootView)
 				if self.climbing and view.carriers[1] == tostring(me.UserId) then
 					local root = rootOf(view.carriers[1]) :: BasePart
 					target = root.CFrame * CFrame.new(0, 0.6, 1 + view.def.size.Y / 2) * CFrame.Angles(math.rad(90), 0, 0)
+				else
+					-- It bounces in your hands as you run.
+					local lead = rootOf(view.carriers[1]) :: BasePart
+					local speed = (lead.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
+					local bounce = math.min(speed / 18, 1)
+					target *= CFrame.new(0, math.abs(math.sin(now * 9)) * 0.45 * bounce, 0) * CFrame.Angles(0, 0, math.sin(now * 9) * 0.05 * bounce)
 				end
 				for index = 2, #view.carriers do
 					local id = view.carriers[index]
@@ -178,7 +258,7 @@ function LootView.render(self: LootView)
 							goblin = Goblin.new(self.folder)
 							view.goblins[id] = goblin
 						end
-						goblin:show(frame.Rotation + spot, (view.shown.Position - target.Position).Magnitude > 0.02)
+						goblin:show(frame.Rotation + spot, (view.shown.Position - target.Position).Magnitude > 0.02, true)
 						petBusy = petBusy or id == "g" .. me.UserId
 					else
 						local root = rootOf(id)
@@ -189,7 +269,7 @@ function LootView.render(self: LootView)
 				end
 			end
 		elseif state == "Banked" then
-			target = shelfPlace(node:GetAttribute("Slot") :: number? or 1, view.def.size)
+			target = onDisplay(view, node:GetAttribute("Slot") :: number? or 1, now)
 		else
 			local boneFrame = self.body.bones[bone]
 			target = if bone ~= "" and boneFrame then boneFrame * at else at
@@ -209,10 +289,21 @@ function LootView.render(self: LootView)
 				view.fallAt = now
 				view.fallTime = math.clamp(math.sqrt(math.max(view.shown.Y - target.Y, 0) / 55), 0.18, 2.4)
 			elseif not first then
-				view.blend, view.blendAt = target:ToObjectSpace(view.shown), now
+				view.blend, view.blendAt, view.blendFor = target:ToObjectSpace(view.shown), now, BLEND
 				if state == "Banked" and wasState ~= "Banked" then
-					task.delay(BLEND, Fx.play, "boom", 1.5, 0.5)
+					view.blendFor = 0.62
+					view.tagLine.Text = "+" .. string.format("%.1f", view.def.value * 0.005) .. "/s"
+					view.tagLine.TextColor3 = Color3.fromRGB(150, 246, 108)
+					view.tag.MaxDistance = 60
+					task.delay(view.blendFor, function()
+						local foot = Island.plinth(node:GetAttribute("Slot") :: number? or 1)
+						if self.onPlinth then
+							self.onPlinth(view, foot)
+						end
+					end)
 				end
+			elseif state == "Banked" then
+				view.tag.MaxDistance = 60
 			end
 		end
 
@@ -220,8 +311,11 @@ function LootView.render(self: LootView)
 		if view.fallFrom and state == "Loose" then
 			local s = (now - view.fallAt) / view.fallTime
 			if s >= 1 then
-				local gap = (workspace.CurrentCamera.CFrame.Position - target.Position).Magnitude
+				local gap = (camera - target.Position).Magnitude
 				Fx.play("land", 0.7, math.clamp(1.4 - gap / 160, 0, 1))
+				if gap < 220 then
+					Juice.burst("dust", target.Position - Vector3.new(0, view.def.size.Y / 2, 0), 10)
+				end
 				view.fallFrom = nil
 			else
 				local from = view.fallFrom
@@ -231,30 +325,40 @@ function LootView.render(self: LootView)
 			end
 		else
 			view.fallFrom = nil
-			local s = (now - view.blendAt) / BLEND
+			local s = (now - view.blendAt) / view.blendFor
 			if s < 1 then
-				local eased = 1 - (1 - s) ^ 3
-				cf = target * view.blend:Lerp(CFrame.identity, eased)
+				if state == "Banked" then
+					-- Leap onto the plinth and slam down.
+					local flat = view.blend:Lerp(CFrame.identity, s)
+					cf = target * flat + Vector3.new(0, 4 * LEAP * s * (1 - s), 0)
+				else
+					cf = target * view.blend:Lerp(CFrame.identity, 1 - (1 - s) ^ 3)
+				end
 			end
 		end
 
 		if self.prying == view.id and state == "Stuck" then
 			-- Strain: it rattles harder and glows brighter as the snore comes up to its peak.
-			local power = 0.05 + 0.18 * self.pryGlow
-			cf *= CFrame.new(math.noise(now * 30, 1) * power, self.pryGlow * 0.5, math.noise(now * 30, 5) * power)
-			view.part.Color = view.def.color:Lerp(Color3.new(1, 1, 1), self.pryGlow * 0.7)
-			view.part.Material = Enum.Material.Neon
+			local power = 0.06 + 0.26 * self.pryGlow
+			cf *= CFrame.new(math.noise(now * 30, 1) * power, self.pryGlow * 0.9, math.noise(now * 30, 5) * power)
+				* CFrame.Angles(math.noise(now * 26, 9) * power * 0.5, 0, math.noise(now * 26, 14) * power * 0.5)
+			view.mesh.VertexColor = view.tint * (1 + self.pryGlow * 0.9)
 			glowing = view
 		elseif glowing == view then
 			glowing = nil
-			view.part.Color = view.def.color
-			view.part.Material = if view.def.awakeOnly then Enum.Material.Neon else Enum.Material.SmoothPlastic
+			view.mesh.VertexColor = view.tint
 		end
 		view.shown = cf
-		view.part.CFrame = cf
+		view.part.CFrame = cf * view.look
+		local free = state == "Stuck" or state == "Loose"
+		view.tag.Enabled = self.target ~= view.id and state ~= "Carried"
+		if view.beam then
+			view.beam.CFrame = CFrame.new(cf.Position + Vector3.new(0, 130, 0)) * CFrame.Angles(0, 0, math.rad(90))
+			view.beam.Transparency = if free then 0.78 + math.sin(now * 2) * 0.05 else 1
+		end
 		-- See through your own haul when it gets between you and the camera.
 		local close = state == "Carried" and table.find(view.carriers, tostring(me.UserId)) ~= nil
-			and (workspace.CurrentCamera.CFrame.Position - cf.Position).Magnitude < view.def.size.Magnitude * 1.6
+			and (camera - cf.Position).Magnitude < view.def.size.Magnitude * 1.6
 		view.part.Transparency += ((if close then 0.55 else 0) - view.part.Transparency) * 0.15
 	end
 
@@ -264,12 +368,8 @@ function LootView.render(self: LootView)
 		local rest = root.CFrame * CFrame.new(3.2, 0, 2.6)
 		local gap = (rest.Position - self.pet.at.Position).Magnitude
 		local alpha = if gap > 60 then 1 else 0.12
-		self.pet:show(self.pet.at:Lerp(rest, alpha), gap > 1)
-		for _, part in self.pet.model:GetChildren() do
-			if part:IsA("BasePart") then
-				part.Transparency = if petBusy then 1 else 0
-			end
-		end
+		self.pet:show(self.pet.at:Lerp(rest, alpha), gap > 1, false)
+		self.pet:hide(petBusy)
 	end
 end
 
@@ -283,7 +383,7 @@ function LootView.nearest(self: LootView, from: Vector3, reach: number): (View?,
 		if view.state == "Carried" and view.def.weight < 2 then
 			continue
 		end
-		local distance = GiantGeometry.boxDistance(view.part.CFrame, view.def.size, from)
+		local distance = GiantGeometry.boxDistance(view.shown, view.def.size, from)
 		if distance < bestDistance then
 			best, bestDistance = view, distance
 		end

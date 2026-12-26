@@ -12,9 +12,9 @@ end
 
 local Mossback = require(ReplicatedStorage.Shared.Giant.Mossback)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Island = require(ReplicatedStorage.Shared.Island)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Bodies = require(script.Parent.Bodies)
-local Camp = require(script.Parent.Camp)
 local HairService = require(script.Parent.HairService)
 local LootService = require(script.Parent.LootService)
 local PlayerState = require(script.Parent.PlayerState)
@@ -25,14 +25,23 @@ Bodies.start()
 SleepService.start(Mossback)
 RiderRelay.start()
 PlayerState.start()
-Camp.start()
-LootService.start(Camp.BANK, Camp.RADIUS)
+LootService.start(Island.BANK, Island.BANK_RADIUS)
 HairService.start()
 
 Net.event("Knocked").OnServerEvent:Connect(function(player: Player)
 	if PlayerState.allow(player, "knocked", 1) then
 		LootService.release(player)
-		SleepService.addNoise(Config.noise.crash)
+		SleepService.addNoise(Config.noise.crash * PlayerState.loudness(player))
+	end
+end)
+
+Net.event("Buy").OnServerEvent:Connect(function(player: Player, key: any)
+	if not PlayerState.allow(player, "buy", 0.2) then
+		return
+	end
+	local bought = PlayerState.buy(player, key)
+	if bought then
+		Net.event("Effect"):FireClient(player, "bought", { key = bought.key })
 	end
 end)
 

@@ -8,9 +8,13 @@ local CarryMath = require(ReplicatedStorage.Shared.Loot.CarryMath)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Fx = require(script.Parent.Fx)
 local GiantBody = require(script.Parent.GiantBody)
+local Glider = require(script.Parent.Glider)
+local Island = require(ReplicatedStorage.Shared.Island)
+local Juice = require(script.Parent.Juice)
 local LootView = require(script.Parent.LootView)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Rider = require(script.Parent.Rider)
+local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 
 local M = Config.move
 local UP = Vector3.yAxis
@@ -46,7 +50,7 @@ export type Mover = typeof(setmetatable({} :: {
 	thrownUntil: number,
 	thrownGlides: boolean,
 	capped: number, -- how often the speed limit had to step in
-	kite: Part,
+	kite: Glider.Glider,
 	awake: boolean,
 	learning: boolean, -- until the first bank, the glider opens by itself
 	onDown: ((string) -> ())?,
@@ -60,20 +64,11 @@ function Mover.new(body: GiantBody.GiantBody, loot: LootView.LootView): Mover
 	local ground = RaycastParams.new()
 	ground.FilterType = Enum.RaycastFilterType.Exclude
 
-	local kite = Instance.new("Part")
-	kite.Name = "Glider"
-	kite.Size = Vector3.new(9, 0.3, 4)
-	kite.Color = Color3.fromRGB(200, 200, 205)
-	kite.Anchored = true
-	kite.CanCollide, kite.CanQuery, kite.CanTouch = false, false, false
-	kite.Transparency = 1
-	kite.Parent = workspace
-
 	local self = setmetatable({
 		body = body, loot = loot, rider = Rider.new(body), params = params,
 		ground = ground, glideFlat = Vector3.zero, glideY = 0, glideStall = 0, mode = "Free",
 		humanoid = nil, root = nil, grip = 100, slipped = false, wallBone = "", wallAt = Vector3.zero,
-		wallNormal = Vector3.zAxis, airFor = 0, fastest = 0, downUntil = 0, downReturns = false, thrownUntil = 0, thrownGlides = false, capped = 0, kite = kite,
+		wallNormal = Vector3.zAxis, airFor = 0, fastest = 0, downUntil = 0, downReturns = false, thrownUntil = 0, thrownGlides = false, capped = 0, kite = Glider.new(workspace),
 		awake = false, learning = true, onDown = nil,
 	}, Mover)
 	UserInputService.JumpRequest:Connect(function()
@@ -95,6 +90,7 @@ function Mover.jump(self: Mover)
 		local normal = self.body.bones[self.wallBone]:VectorToWorldSpace(self.wallNormal)
 		self:letGo()
 		root.AssemblyLinearVelocity = normal * 34 + UP * 46
+		Fx.play("swish", 1.2, 0.5)
 	elseif self.mode == "Free" and self.airFor > 0.35 and root.AssemblyLinearVelocity.Y < 0 then
 		self:openGlider()
 	end
@@ -149,8 +145,11 @@ function Mover.knockDown(self: Mover, why: string)
 	humanoid.PlatformStand = true
 	root.AssemblyLinearVelocity = Vector3.new(math.random(-18, 18), 42, math.random(-18, 18))
 	root.AssemblyAngularVelocity = Vector3.new(math.random(-9, 9), math.random(-9, 9), math.random(-9, 9))
-	Fx.play("squeak", 1.6, 0.9)
+	Fx.play("doll", 1.1, 0.9)
+	Fx.play("land", 0.6, 1)
 	Fx.shake(0.7)
+	Juice.burst("star", root.Position + UP * 2, 12)
+	Juice.burst("dust", root.Position - UP * 2, 16)
 	Net.event("Knocked"):FireServer()
 	if self.onDown then
 		self.onDown(why)
@@ -186,7 +185,8 @@ function Mover.tryClimb(self: Mover, root: BasePart, humanoid: Humanoid): boolea
 	self.wallAt = frame:PointToObjectSpace(hit.Position + hit.Normal * WALL_GAP)
 	self.wallNormal = frame:VectorToObjectSpace(hit.Normal)
 	humanoid.PlatformStand = true
-	Fx.play("land", 1.5, 0.4)
+	Fx.play("land", 1.6, 0.5)
+	Juice.burst("dust", hit.Position, 4)
 	return true
 end
 
@@ -216,10 +216,10 @@ function Mover.climb(self: Mover, dt: number, root: BasePart, humanoid: Humanoid
 
 	local held = self.loot:mine()
 	local drain = (if moving then M.gripClimb else M.gripHold) * (if self.awake then 1.7 else 1)
-	self.grip = math.max(0, self.grip - drain * dt)
+	self.grip = math.max(0, self.grip - drain * 100 / Upgrades.value(player, "Grip") * dt)
 	if self.grip <= 0 then
 		self.slipped = true
-		Fx.play("squeak", 2, 0.5)
+		Fx.play("squeal", 1.3, 0.8)
 		self:letGo()
 		root.AssemblyLinearVelocity = normal * 12
 		return
@@ -285,7 +285,9 @@ function Mover.openGlider(self: Mover)
 		self.glideFlat = root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
 		self.glideY, self.glideStall = root.Position.Y, 0
 		humanoid.PlatformStand = true -- a standing humanoid brakes in the air, which kills the glide
-		Fx.play("pop", 0.7, 0.5)
+		Fx.play("whoosh", 1.15, 0.8)
+		Fx.play("pop", 0.6, 0.35)
+		Juice.burst("dust", root.Position + UP * 3, 6)
 	end
 end
 
@@ -299,7 +301,7 @@ function Mover.glide(self: Mover, dt: number, root: BasePart, humanoid: Humanoid
 	if wish.Magnitude < 0.05 then
 		wish = -Vector3.zAxis -- tumbled over: head for the camp
 	end
-	self.glideFlat = self.glideFlat:Lerp(wish.Unit * M.glideSpeed, 1 - math.exp(-2.2 * dt))
+	self.glideFlat = self.glideFlat:Lerp(wish.Unit * M.glideSpeed * Upgrades.value(player, "Glider") / 100, 1 - math.exp(-2.2 * dt))
 	root.AssemblyLinearVelocity = self.glideFlat + UP * math.max(root.AssemblyLinearVelocity.Y, -fall)
 	root.AssemblyAngularVelocity = Vector3.zero
 	-- Turn at a steady rate. Facing the velocity directly would flip you, and your haul, right round in one frame.
@@ -310,8 +312,8 @@ function Mover.glide(self: Mover, dt: number, root: BasePart, humanoid: Humanoid
 		facing = CFrame.fromAxisAngle(UP, math.clamp(turn, -TURN_RATE * dt, TURN_RATE * dt)) * facing
 	end
 	root.CFrame = CFrame.lookAlong(root.Position, facing)
-	self.kite.Transparency = 0.1
-	self.kite.CFrame = root.CFrame * CFrame.new(0, if held then 3.2 + held.def.size.Y + 1 else 3.6, 0) * CFrame.Angles(-0.15, 0, 0)
+	local lean = math.clamp(facing:Cross(self.glideFlat).Y / 40, -0.5, 0.5)
+	self.kite:show(root.CFrame * CFrame.new(0, if held then 3.4 + held.def.size.Y + 1.6 else 4.4, 0) * CFrame.Angles(-0.15, 0, lean), dt)
 
 	self.ground.FilterDescendantsInstances = { root.Parent :: Instance }
 	local reach = humanoid.HipHeight + root.Size.Y / 2 + 0.8
@@ -321,9 +323,30 @@ function Mover.glide(self: Mover, dt: number, root: BasePart, humanoid: Humanoid
 	self.glideStall = if sinking < 2.5 then self.glideStall + dt else 0
 	if self.glideStall > 0.3 or (root.AssemblyLinearVelocity.Y <= 0 and workspace:Raycast(root.Position, -UP * reach, self.ground)) then
 		self:letGo()
-		Fx.play("land", 1, 0.4)
+		self:touchDown(root, 1)
 	end
 end
+
+-- Feet meet the ground: a thump and a puff, bigger for a longer drop.
+function Mover.touchDown(_self: Mover, root: BasePart, power: number)
+	Fx.play("land", 1.1 - 0.3 * power, 0.35 + 0.4 * power)
+	Juice.burst("dust", root.Position - UP * 2.6, math.ceil(5 + 9 * power))
+end
+
+-- The sea is bouncy. Nobody swims, nobody drowns, everybody gets lobbed back up the beach.
+function Mover.shore(self: Mover, root: BasePart)
+	if root.Position.Y < 5 and Island.pastShore(root.Position) > 2 and self.mode ~= "Down" and self.mode ~= "Thrown" then
+		local home = ((Island.CENTRE - root.Position) * Vector3.new(1, 0, 1)).Unit
+		Juice.burst("splash", root.Position - UP * 2, 26)
+		Juice.ring(root.Position - UP * 2.8, UP, 26, Color3.fromRGB(214, 244, 255))
+		Fx.play("splash", 1, 0.9)
+		self:throw(home * 52 + UP * 62, 0.9, false)
+		if self.onDown then
+			self.onDown("splash")
+		end
+	end
+end
+
 -- Physics can go wrong when a giant and four people share one spot. Never let it fling anyone out of the world.
 function Mover.govern(self: Mover, root: BasePart)
 	local v = root.AssemblyLinearVelocity
@@ -358,9 +381,10 @@ function Mover.step(self: Mover, dt: number, awake: boolean)
 
 	self:govern(root)
 	if self.mode ~= "Glide" then
-		self.kite.Transparency = 1
+		self.kite:hide()
 	end
 	self.loot.climbing = self.mode == "Climb"
+	self:shore(root)
 
 	if self.mode == "Down" then
 		if os.clock() >= self.downUntil then
@@ -430,7 +454,7 @@ function Mover.step(self: Mover, dt: number, awake: boolean)
 			return
 		end
 		if self.airFor > 0.3 then
-			Fx.play("land", 1, 0.4)
+			self:touchDown(root, math.clamp(self.fastest / 110, 0, 1))
 		end
 		self.mode = "Free"
 		self.airFor, self.fastest = 0, 0

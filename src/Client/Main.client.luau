@@ -1,5 +1,5 @@
 --!strict
--- Runs the game on this client: poses the giant, moves the player, draws the loot and reacts to what happens.
+-- Runs the game on this client: poses the giant, moves the player, draws the loot and keeps the screen up to date.
 
 if not game:IsLoaded() then
 	game.Loaded:Wait()
@@ -16,46 +16,48 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Client = ReplicatedStorage.Client
-local Beat = require(ReplicatedStorage.Shared.Beat)
-local Config = require(ReplicatedStorage.Shared.Config)
+local Shared = ReplicatedStorage.Shared
+local CampView = require(Client.CampView)
 local Fx = require(Client.Fx)
 local GiantBody = require(Client.GiantBody)
-local GiantCycle = require(ReplicatedStorage.Shared.Giant.GiantCycle)
-local GiantPose = require(ReplicatedStorage.Shared.Giant.GiantPose)
+local GiantCycle = require(Shared.Giant.GiantCycle)
+local GiantFace = require(Client.GiantFace)
+local GiantPose = require(Shared.Giant.GiantPose)
 local Hud = require(Client.Hud)
 local Interact = require(Client.Interact)
-local LootDefs = require(ReplicatedStorage.Shared.Loot.LootDefs)
+local Island = require(Shared.Island)
 local LootView = require(Client.LootView)
-local Mossback = require(ReplicatedStorage.Shared.Giant.Mossback)
+local Moments = require(Client.Moments)
+local Mossback = require(Shared.Giant.Mossback)
+local MossbackLook = require(Shared.Giant.MossbackLook)
 local Mover = require(Client.Mover)
-local Net = require(ReplicatedStorage.Shared.Net)
+local Panels = require(Client.Panels)
+local Poses = require(Client.Poses)
 local RemoteRiders = require(Client.RemoteRiders)
-
-local PAD = Vector3.new(34, 0.5, -205)
-local CAMP_SPAWN = CFrame.lookAt(Vector3.new(-14, 4, -222), Vector3.new(0, 60, 0))
+local Upgrades = require(Shared.Upgrades)
+local World = require(Client.World)
 
 local me = Players.LocalPlayer
 local serverNow = function(): number
 	return workspace:GetServerTimeNow()
 end
 
-local body = GiantBody.new(Mossback)
+World.start()
+CampView.start()
+local body = GiantBody.new(Mossback, MossbackLook)
+local face = GiantFace.new(body)
 body:apply(GiantPose.evaluate(Mossback, GiantCycle.read(), serverNow()))
 Hud.start()
+Panels.start()
 local loot = LootView.new(body)
 local mover = Mover.new(body, loot)
 local riders = RemoteRiders.new(body)
 local interact = Interact.new(body, loot, mover)
+interact.onPad = Panels.openShop
+Moments.start(body, loot, mover)
 
 if RunService:IsStudio() then
 	_G.RobAGiant = { mover = mover, loot = loot, interact = interact } -- for the lab bot
-end
-
-local lids: { BasePart } = {}
-for _, part in body.parts do
-	if string.sub(part.Name, 1, 3) == "Lid" then
-		table.insert(lids, part)
-	end
 end
 
 local function isUp(): boolean
@@ -72,33 +74,43 @@ local function reveal(behind: CFrame)
 		return
 	end
 	revealed = true
-	local from = CFrame.lookAt(Vector3.new(-96, 96, -232), Vector3.new(-6, 112, -20))
+	local from = CFrame.lookAt(Vector3.new(-84, 92, -262), Vector3.new(-4, 104, -30))
+	local to = CFrame.lookAt(Vector3.new(-66, 112, -214), Vector3.new(-6, 118, -30))
 	camera.CameraType = Enum.CameraType.Scriptable
 	local began = os.clock()
-	while os.clock() - began < 3.4 do
-		local s = math.clamp((os.clock() - began - 1.2) / 2.2, 0, 1)
-		camera.CFrame = from:Lerp(behind, s * s * (3 - 2 * s))
+	while os.clock() - began < 3.6 do
+		local t = os.clock() - began
+		local s = math.clamp((t - 1.5) / 2.1, 0, 1)
+		camera.CFrame = from:Lerp(to, t / 3.6):Lerp(behind, s * s * (3 - 2 * s))
 		RunService.PreRender:Wait()
 	end
 	camera.CameraType = Enum.CameraType.Custom
+	-- The camera script snaps to its own default tilt on its first frames; hold ours until it takes over from there.
+	for _ = 1, 4 do
+		camera.CFrame = behind
+		RunService.PreRender:Wait()
+	end
 	camera.CFrame = behind
 end
+
 local function spawnIn()
 	local character = me.Character or me.CharacterAdded:Wait()
 	character:WaitForChild("HumanoidRootPart")
 	character:WaitForChild("Humanoid")
 	mover:step(0, isUp())
 	if GiantCycle.read().phase == "Awake" then
-		mover:place(CAMP_SPAWN)
+		mover:place(Island.CAMP_SPAWN)
 	else
 		-- Start in the open palm, looking up at the whole giant and its crown.
 		local spot = Mossback.spawnAt
 		local at = body.bones[spot.bone] * spot.at + Vector3.new(0, 3.2, 0)
 		local crown = body.bones.Head * Vector3.new(0, 66, 0)
 		local flat = (crown - at) * Vector3.new(1, 0, 1)
+		at += flat.Unit:Cross(Vector3.yAxis) * 4.5 -- a step to the right, so you aren't standing in front of the coin
 		mover:place(CFrame.lookAlong(at, flat.Unit))
-		local eye = at - flat.Unit * 14 + Vector3.new(0, 4, 0)
-		reveal(CFrame.lookAt(eye, eye + flat.Unit * 40 + Vector3.new(0, 16, 0)))
+		-- Low enough to keep the crown in frame.
+		local eye = at - flat.Unit * 12.5 + Vector3.new(0, 1.5, 0)
+		reveal(CFrame.lookAt(eye, eye + flat.Unit * 40 + Vector3.new(0, 1.5, 0)))
 	end
 end
 me.CharacterAdded:Connect(function()
@@ -111,76 +123,90 @@ end
 
 mover.onDown = function(why)
 	if why == "return" then
-		mover:place(CAMP_SPAWN)
+		mover:place(Island.CAMP_SPAWN)
+	elseif why == "splash" then
+		Hud.popup("SPLASH!", Color3.fromRGB(150, 226, 255), 50)
 	elseif why == "stomp" then
-		Hud.popup("SQUASHED!", Hud.CORAL)
+		Hud.popup("SQUASHED!", Hud.CORAL, 56)
 	else
-		Hud.popup("SPLAT!", Hud.CORAL)
+		Hud.popup("SPLAT!", Hud.CORAL, 56)
 	end
-end
-
--- Things that happen at set moments of the wake
-local lastTau = -1
-local function wakeMoments(tau: number)
-	local root = mover.root
-	for _, at in Mossback.stomps do
-		if lastTau < at and tau >= at then
-			local foot = body.bones.FootR.Position
-			local gap = root and ((root.Position - foot) * Vector3.new(1, 0, 1)).Magnitude or 999
-			Fx.play("boom", 0.55, math.clamp(1.8 - gap / 200, 0.3, 1.6))
-			Fx.shake(math.clamp(1.25 - gap / 260, 0.25, 1))
-			if root and root.Position.Y < 9 and mover:bone() == nil then
-				if gap < Config.stomp.knock then
-					mover:knockDown("stomp")
-				elseif gap < Config.stomp.near then
-					Hud.popup("CLOSE!", Hud.GOLD, 56)
-					mover:throw(((root.Position - foot) * Vector3.new(1, 0, 1)).Unit * 24 + Vector3.new(0, 44, 0), 0.4, false)
-				end
-			end
-		end
-	end
-	if lastTau < 0 and tau >= 0 then
-		Hud.popup("IT'S AWAKE!", Hud.CORAL, 60)
-		Fx.play("boom", 0.4, 1.6)
-	elseif lastTau < Mossback.wake[4].at and tau >= Mossback.wake[4].at then
-		Hud.popup("Bank now: double pay!", Hud.GOLD, 44)
-	end
-	if tau > 0 and tau < 10 then
-		Fx.shake(0.3)
-	end
-	lastTau = tau
 end
 
 RunService.PreSimulation:Connect(function(dt)
 	body:apply(GiantPose.evaluate(Mossback, GiantCycle.read(), serverNow()))
 	mover:step(dt, isUp())
 	riders:send(dt, mover:bone())
+
+	local carriers = loot:carriers()
+	for _, player in Players:GetPlayers() do
+		local mode = if carriers[tostring(player.UserId)] then "Carry" else ""
+		if player == me then
+			if mover.mode ~= "Free" then
+				mode = mover.mode
+			elseif interact.pryView then
+				mode = "Pry"
+			end
+		end
+		Poses.step(player, mode, dt, loot.pryGlow)
+	end
 end)
 
-local lastBeat = 0
-local banked = 0
+local STRENGTH = Upgrades.list[1]
 
-local function helpLine(up: boolean, phase: string): string
+local function helpLine(phase: string): string
 	local held = loot:mine()
 	local coins = me:GetAttribute("Coins") :: number? or 0
 	if phase == "Awake" then
-		return if held then "Get it to the light for double pay" elseif up then "The Crown Jewel is loose. Watch the feet!" else ""
+		return ""
 	elseif held then
-		if banked == 0 then
+		if Moments.banked == 0 then
 			local high = mover.root and mover.root.Position.Y > 25
-			return if high then "Jump off! Glide to the light" else "Carry it to the light"
+			return if high then "Jump off! Glide to the golden light" else "Carry it to the golden light"
 		end
-		return if held.def.weight >= 2 then "Press HEAVE when the ring closes" else ""
-	elseif banked == 0 then
-		return if interact.target then "Hold, then let go when the ring closes" else "Take the big gold coin"
-	elseif coins >= (me:GetAttribute("StrengthCost") :: number? or math.huge) and coins < 400 then
-		return "Buy strength at the round pad by the light"
-	elseif banked < 3 then
+		return if held.def.weight >= 2 then "Hit HEAVE when the ring closes" else ""
+	elseif Moments.banked == 0 then
+		return if interact.target then "Hold, then let go when the ring closes" else "Grab the big gold coin!"
+	elseif Upgrades.level(me, STRENGTH) == 1 and coins >= STRENGTH.cost then
+		return "Open Upgrade and get stronger!"
+	elseif Moments.banked < 3 then
 		return "Walk into any part of the giant to climb it"
-	elseif banked < 6 then
+	elseif Moments.banked < 6 then
 		return "Feeling brave? Pull its nose hair on the beat"
 	end
 	return ""
+end
+
+local function boardPrice()
+	local level = Upgrades.level(me, STRENGTH)
+	local cost = Upgrades.cost(STRENGTH, level)
+	CampView.price(level, cost, cost ~= nil and (me:GetAttribute("Coins") :: number? or 0) >= cost)
+end
+me.AttributeChanged:Connect(boardPrice)
+boardPrice()
+
+-- One long breath in, up to the beat, then a thump and a puff of Zs. A soft knock on the half beat for hauling.
+local lastBeat, lastBreath = 0, 0
+local function snore(now: number, phase: string)
+	local period = Mossback.snorePeriod
+	local loud = if phase == "Awake" then 0 elseif phase == "Stirring" then 0.6 else 1
+	local breath = math.floor(now / period)
+	if breath ~= lastBreath then
+		lastBreath = breath
+		if loud > 0 then
+			Fx.inhale(period * 0.6, loud)
+		end
+	end
+	local beat = math.floor((now - 0.6 * period) / (period / 2))
+	if beat ~= lastBeat then
+		lastBeat = beat
+		if beat % 2 == 0 and loud > 0 then
+			Fx.exhale(loud)
+			Moments.zzz()
+		elseif loot:mine() or interact.atHair then
+			Fx.play("land", 0.8, 0.6)
+		end
+	end
 end
 
 RunService.PreRender:Connect(function(dt)
@@ -189,132 +215,40 @@ RunService.PreRender:Connect(function(dt)
 	local cycle = GiantCycle.read()
 	local now = serverNow()
 	local up = isUp()
-	local slept = now - (ReplicatedStorage:GetAttribute("SleptAt") :: number? or now)
-	interact:update(up, slept, PAD)
+	interact:update(up, now - (ReplicatedStorage:GetAttribute("SleptAt") :: number? or now), Island.PAD)
 
-	-- Snore, and a soft tick on the half beat for anyone hauling
-	local period = Mossback.snorePeriod
-	local rising = (now % period) / period < 0.6
-	Fx.snore(GiantPose.breath(Mossback, now), rising, if cycle.phase == "Awake" then 0 elseif cycle.phase == "Stirring" then 0.35 else 0.55)
-	local beat = math.floor((now - 0.6 * period) / (period / 2))
-	if beat ~= lastBeat then
-		lastBeat = beat
-		if beat % 2 == 0 and cycle.phase ~= "Awake" then
-			Fx.play("land", 0.4, 0.9)
-		else
-			Fx.play("land", 0.75, if loot:mine() or interact.atHair then 0.7 else 0.12)
-		end
-	end
-
+	snore(now, cycle.phase)
+	Fx.music(cycle.phase, cycle.phase == "Awake" and not up)
 	if cycle.phase == "Awake" then
-		wakeMoments(now - cycle.start)
-	else
-		lastTau = -1
+		Moments.wake(now - cycle.start)
 	end
-	local open = if up then 1 else 0
-	local twitch = if cycle.phase == "Stirring" and math.noise(now * 3) > 0.15 then 1 else 0
-	for index, lid in lids do
-		lid.Transparency = if index == 1 then math.max(open, twitch) else open
-	end
+	local at = mover.root and mover.root.Position
+	face:update(dt, GiantPose.breath(Mossback, now), cycle.phase, up, at)
+	World.update(dt, cycle.phase)
 
 	-- Step back far enough to see over whatever you are carrying.
 	local held = loot:mine()
-	local wide = if held then 13 + math.max(held.def.size.X, held.def.size.Z) * 1.1 else 0.5
-	me.CameraMinZoomDistance = if held then math.max(me.CameraMinZoomDistance, 8) + (wide - math.max(me.CameraMinZoomDistance, 8)) * math.min(1, dt * 5) else 0.5
+	local wide = if held then 15 + math.max(held.def.size.X, held.def.size.Z) * 1.1 else 0.5
+	local zoom = math.max(me.CameraMinZoomDistance, 8)
+	me.CameraMinZoomDistance = if held then zoom + (wide - zoom) * math.min(1, dt * 5) else 0.5
+	CampView.update(if held then 1 else 0, at)
 
-	Hud.noise(ReplicatedStorage:GetAttribute("Noise") :: number? or 0, cycle.phase, up)
-	Hud.coins(me:GetAttribute("Coins") :: number? or 0)
+	Hud.sleep(ReplicatedStorage:GetAttribute("Noise") :: number? or 0, cycle.phase, up, cycle.start + cycle.duration - now)
+	Hud.coins(me:GetAttribute("Coins") :: number? or 0, me:GetAttribute("Income") :: number? or 0)
 	Hud.grip(mover.grip, mover.grip < 99)
 	if RunService:IsStudio() then
 		me:SetAttribute("LabMode", mover.mode .. " " .. (mover:bone() or "-") .. " " .. math.round(mover.grip))
 	end
-	Hud.hint(helpLine(up, cycle.phase))
+	Hud.hint(helpLine(cycle.phase))
 	Hud.update(dt)
-	Fx.update(dt, mover.humanoid)
-end)
-
-local function nameOf(userId: number): string
-	local who = Players:GetPlayerByUserId(userId)
-	return if who then who.DisplayName else "Someone"
-end
-
-local function mineIs(id: string): boolean
-	local held = loot:mine()
-	return held ~= nil and held.id == id
-end
-
-local reactions: { [string]: (any) -> () } = {
-	heave = function(data)
-		if mineIs(data.id) then
-			Hud.popup(if data.streak > 1 then "HEAVE x" .. data.streak else "HEAVE!", Hud.GOLD, 40 + math.min(data.streak, 6) * 3)
-			Fx.chime(math.min(data.streak, 6), 2)
-			Fx.shake(0.45)
-		end
-	end,
-	bank = function(data)
-		local mine = table.find(data.who, me.UserId) ~= nil
-		if mine then
-			banked += 1
-			mover.learning = false
-			Hud.popup("+" .. data.each .. (if data.double then " DOUBLE!" else ""), Hud.GOLD, 56)
-			if #data.who > 1 then
-				Hud.popup("Crew bonus!", Hud.CREAM, 30)
-			end
-			Fx.chime(math.min(banked, 5), 5)
-			Fx.shake(0.5)
-		elseif LootDefs[data.kind].value >= 500 then
-			Hud.popup(nameOf(data.who[1]) .. " banked " .. LootDefs[data.kind].name, Hud.CREAM, 28)
-		end
-	end,
-	goblin = function(data)
-		if data.who == me.UserId then
-			Hud.popup("Your goblin helps!", Hud.CREAM, 28)
-			Fx.play("squeak", 2.2, 0.4)
-		end
-	end,
-	bought = function(data)
-		Hud.popup("Stronger! " .. string.format("%.1f", data.strength), Hud.GOLD, 48)
-		Fx.chime(2, 5)
-	end,
-	hairPull = function(data)
-		Hud.popup(if data.progress >= 0.99 then "AH..." else "Ah...", Hud.CREAM, 34 + data.progress * 20)
-		Fx.play("ouch", 0.5 + data.progress * 0.3, 0.8)
-	end,
-	hairWait = function(data)
-		if data.who == me.UserId then
-			Hud.popup("Pull together, same beat!", Hud.CREAM, 28)
-		end
-	end,
-	sneezeWarning = function(data)
-		Hud.popup(nameOf(data.who) .. " is waking the giant!", Hud.CORAL, 40)
-		task.wait(1.2)
-		Hud.popup("AH... AHH...", Hud.CREAM, 60)
-		Fx.shake(0.5)
-	end,
-	sneeze = function()
-		Hud.popup("CHOO!", Hud.GOLD, 90)
-		Fx.play("boom", 0.8, 1.6)
-		Fx.shake(1)
-		local root = mover.root
-		if root and mover:bone() == "Head" then
-			local head = body.bones.Head
-			if head:PointToObjectSpace(root.Position).Z < -14 then
-				-- Everyone on the beard gets blown clean off, towards the camp.
-				mover:throw(head.LookVector * 95 + Vector3.new(0, 85, 0), 0.8, true)
-			end
-		end
-	end,
-}
-Net.event("Effect").OnClientEvent:Connect(function(kind: string, data: any)
-	local react = reactions[kind]
-	if react then
-		react(data)
-	end
+	Fx.update(dt, mover.humanoid, if mover.mode == "Glide" then 1 elseif mover.mode == "Thrown" then 0.7 else 0)
 end)
 
 ReplicatedStorage:GetAttributeChangedSignal("GiantCycle"):Connect(function()
 	local phase = GiantCycle.read().phase
 	if phase == "Stirring" then
-		Hud.popup("It's stirring...", Hud.CORAL, 36)
+		Moments.stirring()
+	elseif phase == "Asleep" then
+		Moments.asleep()
 	end
 end)

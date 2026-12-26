@@ -8,7 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local StudioTestService = game:GetService("StudioTestService")
 
-local args = StudioTestService:GetTestArgs() :: any
+local args = if game:GetService("RunService"):IsStudio() then StudioTestService:GetTestArgs() :: any else nil
 if type(args) ~= "table" or args.probe ~= "rider" then
 	return
 end
@@ -19,7 +19,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local PhysicsGiant = require(ServerScriptService.Server.Lab.PhysicsGiant)
 local RiderRelay = require(ServerScriptService.Server.RiderRelay)
 
-local WAKE = 26
+local WAKE = 50
 local IDLE_END = 14
 local PERCHES = {
 	{ bone = "HandL", at = Vector3.new(0, 2.5, -18) },
@@ -31,7 +31,7 @@ local PERCHES = {
 workspace:SetAttribute("LabProbe", "rider")
 workspace:SetAttribute("LabMode", args.mode)
 Players.RespawnTime = 1000
-GiantCycle.write({ phase = "Asleep", start = 0, duration = 1e9, rest = "Slump", next = "Slump" })
+GiantCycle.write({ phase = "Asleep", start = 0, duration = 1e9, rest = "Slump", next = "Slump", stir = 0 })
 RiderRelay.start()
 if args.mode == "A" then
 	PhysicsGiant.start(Mossback)
@@ -62,7 +62,7 @@ end
 local wakeAt = workspace:GetServerTimeNow() + 3.5
 Net.event("LabPlace"):FireAllClients(perchOf, wakeAt, wakeAt + IDLE_END, wakeAt + WAKE)
 task.wait(1.5)
-GiantCycle.write({ phase = "Awake", start = wakeAt, duration = WAKE, rest = "Slump", next = "Curl" })
+GiantCycle.write({ phase = "Awake", start = wakeAt, duration = WAKE, rest = "Slump", next = "Curl", stir = 0 })
 
 while workspace:GetServerTimeNow() < wakeAt + WAKE + 6 do
 	task.wait(0.2)

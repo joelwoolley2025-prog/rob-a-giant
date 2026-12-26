@@ -9,7 +9,19 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local MIN_GAP = 1 / 40
 local MAX_OFFSET = 160 -- no point on a bone is further than this from the bone's origin
 
+local FRESH = 2 -- seconds before a silent rider's place stops counting
+
+type Place = { bone: string, position: Vector3, at: number }
+
 local RiderRelay = {}
+
+local places: { [Player]: Place } = {}
+
+-- The player's last reported place on the giant, or nil if they are on the ground.
+function RiderRelay.placeOf(player: Player): Place?
+	local place = places[player]
+	return if place and os.clock() - place.at < FRESH then place else nil
+end
 
 function RiderRelay.start()
 	local remote = Net.unreliable("RiderState")
@@ -29,6 +41,7 @@ function RiderRelay.start()
 		if position.Magnitude > MAX_OFFSET or look.Magnitude > 1.1 then
 			return
 		end
+		places[player] = if bone == 0 then nil :: any else { bone = GiantPose.BONES[bone], position = position, at = now }
 		for _, other in Players:GetPlayers() do
 			if other ~= player then
 				remote:FireClient(other, player, bone, position, look)
@@ -37,6 +50,7 @@ function RiderRelay.start()
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		lastSeen[player] = nil
+		places[player] = nil
 	end)
 end
 

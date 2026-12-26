@@ -1,0 +1,365 @@
+--!strict
+-- How this player moves: riding, climbing any wall of the giant, gliding, carrying and being knocked flat.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+local CarryMath = require(ReplicatedStorage.Shared.Loot.CarryMath)
+local Config = require(ReplicatedStorage.Shared.Config)
+local Fx = require(script.Parent.Fx)
+local GiantBody = require(script.Parent.GiantBody)
+local LootView = require(script.Parent.LootView)
+local Net = require(ReplicatedStorage.Shared.Net)
+local Rider = require(script.Parent.Rider)
+
+local M = Config.move
+local UP = Vector3.yAxis
+local WALL_GAP = 1.4 -- from the wall to the middle of the character
+
+local player = Players.LocalPlayer
+
+local Mover = {}
+Mover.__index = Mover
+
+export type Mover = typeof(setmetatable({} :: {
+	body: GiantBody.GiantBody,
+	loot: LootView.LootView,
+	rider: Rider.Rider,
+	params: RaycastParams,
+	mode: string, -- "Free" | "Climb" | "Glide" | "Down"
+	humanoid: Humanoid?,
+	root: BasePart?,
+	grip: number,
+	slipped: boolean, -- ran out of grip, must touch down first
+	wallBone: string,
+	wallAt: Vector3, -- in bone space
+	wallNormal: Vector3, -- in bone space
+	airFor: number,
+	fastest: number, -- fastest fall since leaving the ground
+	downUntil: number,
+	downReturns: boolean,
+	kite: Part,
+	awake: boolean,
+	learning: boolean, -- until the first bank, the glider opens by itself
+	onDown: ((string) -> ())?,
+}, Mover))
+
+function Mover.new(body: GiantBody.GiantBody, loot: LootView.LootView): Mover
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { body.folder }
+
+	local kite = Instance.new("Part")
+	kite.Name = "Glider"
+	kite.Size = Vector3.new(9, 0.3, 4)
+	kite.Color = Color3.fromRGB(200, 200, 205)
+	kite.Anchored = true
+	kite.CanCollide, kite.CanQuery, kite.CanTouch = false, false, false
+	kite.Transparency = 1
+	kite.Parent = workspace
+
+	local self = setmetatable({
+		body = body, loot = loot, rider = Rider.new(body), params = params, mode = "Free",
+		humanoid = nil, root = nil, grip = 100, slipped = false, wallBone = "", wallAt = Vector3.zero,
+		wallNormal = Vector3.zAxis, airFor = 0, fastest = 0, downUntil = 0, downReturns = false, kite = kite,
+		awake = false, learning = true, onDown = nil,
+	}, Mover)
+	UserInputService.JumpRequest:Connect(function()
+		self:jump()
+	end)
+	return self
+end
+
+function Mover.bone(self: Mover): string?
+	return if self.mode == "Climb" then self.wallBone else self.rider.bone
+end
+
+function Mover.jump(self: Mover)
+	local root = self.root
+	if not root then
+		return
+	end
+	if self.mode == "Climb" then
+		local normal = self.body.bones[self.wallBone]:VectorToWorldSpace(self.wallNormal)
+		self:letGo()
+		root.AssemblyLinearVelocity = normal * 34 + UP * 46
+	elseif self.mode == "Free" and self.airFor > 0.35 and root.AssemblyLinearVelocity.Y < 0 then
+		self.mode = "Glide"
+		self.rider:attach(nil)
+		Fx.play("pop", 0.7, 0.5)
+	end
+end
+
+function Mover.letGo(self: Mover)
+	local humanoid = self.humanoid
+	self.mode = "Free"
+	self.airFor = 0.2
+	self.fastest = 0
+	self.rider:attach(nil)
+	if humanoid then
+		humanoid.PlatformStand = false
+	end
+end
+
+-- Puts the character somewhere new and at rest.
+function Mover.place(self: Mover, at: CFrame)
+	local root, humanoid = self.root, self.humanoid
+	if root and humanoid then
+		humanoid.PlatformStand = false
+		root.CFrame = at
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+		self.mode, self.airFor, self.fastest, self.slipped = "Free", 0, 0, false
+		self.rider:attach(nil)
+	end
+end
+
+function Mover.throw(self: Mover, velocity: Vector3)
+	local root = self.root
+	if root then
+		self:letGo()
+		root.CFrame += UP * 2
+		root.AssemblyLinearVelocity = velocity
+	end
+end
+
+function Mover.knockDown(self: Mover, why: string)
+	local root, humanoid = self.root, self.humanoid
+	if self.mode == "Down" or not root or not humanoid then
+		return
+	end
+	self:letGo()
+	self.mode = "Down"
+	self.downReturns = self.awake
+	self.downUntil = os.clock() + (if self.awake then M.downAwake else M.downAsleep)
+	humanoid.PlatformStand = true
+	root.AssemblyLinearVelocity = Vector3.new(math.random(-18, 18), 42, math.random(-18, 18))
+	root.AssemblyAngularVelocity = Vector3.new(math.random(-9, 9), math.random(-9, 9), math.random(-9, 9))
+	Fx.play("squeak", 1.6, 0.9)
+	Fx.shake(0.7)
+	Net.event("Knocked"):FireServer()
+	if self.onDown then
+		self.onDown(why)
+	end
+end
+
+-- Stick controls for a wall: forward is up, whatever way the camera leans.
+local function wallInput(humanoid: Humanoid, right: Vector3): (number, number)
+	local camera = workspace.CurrentCamera.CFrame
+	local flatLook = camera.LookVector * Vector3.new(1, 0, 1)
+	local move = humanoid.MoveDirection
+	if flatLook.Magnitude < 0.01 or move.Magnitude < 0.05 then
+		return 0, 0
+	end
+	local side = move:Dot(camera.RightVector)
+	return move:Dot(flatLook.Unit), if camera.RightVector:Dot(right) < 0 then -side else side
+end
+
+function Mover.tryClimb(self: Mover, root: BasePart, humanoid: Humanoid): boolean
+	local push = humanoid.MoveDirection
+	local held = self.loot:mine()
+	if push.Magnitude < 0.3 or self.slipped or self.grip < 8 or (held and held.def.weight >= 2) then
+		return false
+	end
+	local hit = workspace:Raycast(root.Position, push.Unit * 2.8, self.params)
+	local bone = hit and self.body.boneOf[hit.Instance]
+	if not hit or not bone or hit.Normal.Y > 0.72 or hit.Normal.Y < -0.6 or push.Unit:Dot(hit.Normal) > -0.35 then
+		return false
+	end
+	local frame = self.body.bones[bone]
+	self.mode = "Climb"
+	self.wallBone = bone
+	self.wallAt = frame:PointToObjectSpace(hit.Position + hit.Normal * WALL_GAP)
+	self.wallNormal = frame:VectorToObjectSpace(hit.Normal)
+	humanoid.PlatformStand = true
+	Fx.play("land", 1.5, 0.4)
+	return true
+end
+
+function Mover.stickTo(self: Mover, hit: RaycastResult)
+	local bone = self.body.boneOf[hit.Instance]
+	local frame = self.body.bones[bone]
+	self.wallBone = bone
+	self.wallAt = frame:PointToObjectSpace(hit.Position + hit.Normal * WALL_GAP)
+	self.wallNormal = frame:VectorToObjectSpace(hit.Normal)
+end
+
+function Mover.climb(self: Mover, dt: number, root: BasePart, humanoid: Humanoid)
+	local frame = self.body.bones[self.wallBone]
+	local at, normal = frame * self.wallAt, frame:VectorToWorldSpace(self.wallNormal)
+	if math.abs(normal.Y) > 0.92 then
+		-- The giant rolled and this wall is now a floor or a ceiling.
+		self:letGo()
+		if normal.Y > 0 then
+			root.CFrame = CFrame.new(at + UP * 2)
+		end
+		return
+	end
+	local up = (UP - normal * normal.Y).Unit
+	local right = (-normal):Cross(up)
+	local rise, side = wallInput(humanoid, right)
+	local moving = math.abs(rise) + math.abs(side) > 0.1
+
+	local held = self.loot:mine()
+	local drain = (if moving then M.gripClimb else M.gripHold) * (if self.awake then 1.7 else 1)
+	self.grip = math.max(0, self.grip - drain * dt)
+	if self.grip <= 0 then
+		self.slipped = true
+		Fx.play("squeak", 2, 0.5)
+		self:letGo()
+		root.AssemblyLinearVelocity = normal * 12
+		return
+	end
+
+	if moving then
+		local along = (up * rise + right * side).Unit
+		local step = M.climb * (if held then 0.75 else 1) * dt
+		local blocked = workspace:Raycast(at, along * (1.8 + step), self.params)
+		if blocked and self.body.boneOf[blocked.Instance] then
+			if blocked.Normal.Y > 0.72 then
+				self:letGo()
+				root.CFrame = CFrame.lookAlong(blocked.Position + UP * 3, -normal * Vector3.new(1, 0, 1))
+				return
+			end
+			self:stickTo(blocked)
+		else
+			local to = at + along * step
+			local ahead = workspace:Raycast(to + normal * 1.5, -normal * 6, self.params)
+			if ahead and self.body.boneOf[ahead.Instance] then
+				self:stickTo(ahead)
+			else
+				-- Nothing in front: either the top of a ledge or an outside corner.
+				local top = if rise > 0.2 then workspace:Raycast(to - normal * 3.4 + UP * 5, -UP * 8, self.params) else nil
+				if top and top.Normal.Y > 0.6 then
+					self:letGo()
+					root.CFrame = CFrame.lookAlong(top.Position + UP * 3.1, (-normal * Vector3.new(1, 0, 1)).Unit)
+					root.AssemblyLinearVelocity = Vector3.zero
+					return
+				end
+				local corner = workspace:Raycast(to - normal * (WALL_GAP + 1), -along * 5, self.params)
+				if corner and self.body.boneOf[corner.Instance] then
+					self:stickTo(corner)
+				end
+			end
+		end
+		frame = self.body.bones[self.wallBone]
+		at, normal = frame * self.wallAt, frame:VectorToWorldSpace(self.wallNormal)
+	end
+
+	if rise < -0.2 and at.Y < 3.2 then
+		self:letGo()
+		return
+	end
+	local look = -normal
+	root.CFrame = if math.abs(look.Y) < 0.95 then CFrame.lookAlong(at, look) else CFrame.new(at)
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
+end
+
+function Mover.glide(self: Mover, root: BasePart, humanoid: Humanoid)
+	local held = self.loot:mine()
+	local fall = M.glideFall + (if held then held.def.weight * M.glideFallPerWeight else 0)
+	local wish = humanoid.MoveDirection
+	if wish.Magnitude < 0.1 then
+		wish = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	end
+	local velocity = root.AssemblyLinearVelocity
+	local flat = (velocity * Vector3.new(1, 0, 1)):Lerp(wish * M.glideSpeed, 0.06)
+	root.AssemblyLinearVelocity = Vector3.new(flat.X, math.max(velocity.Y, -fall), flat.Z)
+	self.kite.Transparency = 0.1
+	self.kite.CFrame = root.CFrame * CFrame.new(0, if held then 3.2 + held.def.size.Y + 1 else 3.6, 0) * CFrame.Angles(-0.15, 0, 0)
+end
+
+function Mover.step(self: Mover, dt: number, awake: boolean)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	self.root, self.awake = root, awake
+	if not root or not humanoid or humanoid.Health <= 0 then
+		self.humanoid = nil
+		return
+	end
+	if self.humanoid ~= humanoid then
+		self.humanoid = humanoid
+		self.mode = "Free"
+		humanoid.MaxSlopeAngle = 48 -- anything steeper is a slide, or a climb
+	end
+
+	if self.mode ~= "Glide" then
+		self.kite.Transparency = 1
+	end
+	self.loot.climbing = self.mode == "Climb"
+
+	if self.mode == "Down" then
+		if os.clock() >= self.downUntil then
+			humanoid.PlatformStand = false
+			self.mode = "Free"
+			self.airFor, self.fastest = 0, 0
+			root.AssemblyAngularVelocity = Vector3.zero
+			root.CFrame = CFrame.new(root.Position + UP * 1.5) * CFrame.Angles(0, select(2, root.CFrame:ToOrientation()), 0)
+			if self.downReturns and self.onDown then
+				self.onDown("return")
+			end
+		end
+		return
+	elseif self.mode == "Climb" then
+		self:climb(dt, root, humanoid)
+		return
+	end
+
+	-- Carrying, but not in front: your place is set by whoever leads.
+	local held, slot = self.loot:mine()
+	if held and slot > 1 then
+		self.rider:step(dt)
+		local frame, slots = self.loot:carryFrame(held)
+		if frame and slots[slot] then
+			local spot = frame * slots[slot]
+			local before = root.Position
+			root.CFrame = frame.Rotation + spot
+			root.AssemblyLinearVelocity = ((spot - before) / math.max(dt, 1e-3)):Min(Vector3.one * 30):Max(Vector3.one * -30) * Vector3.new(1, 0, 1)
+		end
+		self.fastest = 0
+		self.grip = math.min(100, self.grip + M.gripRegain * dt)
+		return
+	end
+
+	local pace = 1
+	if held then
+		pace = CarryMath.pace(held.def.weight, self.loot:strength(held))
+		if workspace:GetServerTimeNow() < (held.node:GetAttribute("HeaveUntil") :: number? or 0) then
+			pace = math.min(pace * Config.heave.boost, 1.35)
+		end
+	end
+	humanoid.WalkSpeed = M.walk * pace
+
+	if self.mode == "Free" then
+		self.rider:step(dt)
+	end
+	local grounded = humanoid.FloorMaterial ~= Enum.Material.Air
+	if grounded then
+		if self.fastest > M.knockSpeed and self.mode ~= "Glide" then
+			self.fastest = 0
+			self:knockDown("fall")
+			return
+		end
+		if self.airFor > 0.3 then
+			Fx.play("land", 1, 0.4)
+		end
+		self.mode = "Free"
+		self.airFor, self.fastest, self.slipped = 0, 0, false
+		self.grip = math.min(100, self.grip + M.gripRegain * dt)
+	else
+		self.airFor += dt
+		self.fastest = math.max(self.fastest, -root.AssemblyLinearVelocity.Y)
+		if self.learning and self.mode == "Free" and root.AssemblyLinearVelocity.Y < -55 then
+			self:jump()
+		end
+		if self.mode == "Glide" then
+			self.fastest = 0
+			self:glide(root, humanoid)
+		end
+	end
+	self:tryClimb(root, humanoid)
+end
+
+return Mover

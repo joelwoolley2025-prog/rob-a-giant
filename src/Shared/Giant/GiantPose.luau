@@ -118,6 +118,12 @@ function GiantPose.breath(def: GiantDef, t: number): number
 	return if phase < 0.6 then ease(phase / 0.6) else 1 - ease((phase - 0.6) / 0.4)
 end
 
+-- How unsettled it is right now, 0 to 1. Grows while stirring, fades in any other phase.
+function GiantPose.stirAmount(cycle: Cycle, tau: number): number
+	local since = math.max(tau, 0)
+	return ease(if cycle.phase == "Stirring" then cycle.stir + since / 4 else cycle.stir - since / 1.5)
+end
+
 function GiantPose.evaluate(def: GiantDef, cycle: Cycle, t: number): Bones
 	local tau = t - cycle.start
 	local pose: Pose
@@ -148,12 +154,12 @@ function GiantPose.evaluate(def: GiantDef, cycle: Cycle, t: number): Bones
 	posed.chest = pose.chest * CFrame.new(0, 1.6 * b, 0) * CFrame.Angles(math.rad(1.2 * b), 0, 0)
 	posed.head = pose.head * CFrame.Angles(math.rad(-2.2 * b), 0, 0)
 
-	if cycle.phase == "Stirring" then
-		-- Small uneasy movements that grow with time, starting from zero.
-		local grow = math.clamp(tau / 4, 0, 1)
-		posed.head = posed.head * CFrame.Angles(0, math.rad(7 * grow * math.sin(tau * 1.3)), math.rad(3 * grow * math.sin(tau * 2.1)))
-		posed.handL = pose.handL * CFrame.Angles(math.rad(4 * grow * math.sin(tau * 2.4)), 0, math.rad(5 * grow * math.sin(tau * 1.7)))
-		posed.handR = pose.handR * CFrame.new(0, 2 * grow * math.abs(math.sin(tau * 1.5)), 0)
+	local stir = GiantPose.stirAmount(cycle, tau)
+	if stir > 0 then
+		-- Small uneasy movements. They run on the shared clock, so changing phase never makes them jump.
+		posed.head = posed.head * CFrame.Angles(0, math.rad(7 * stir * math.sin(t * 1.3)), math.rad(3 * stir * math.sin(t * 2.1)))
+		posed.handL = pose.handL * CFrame.Angles(math.rad(4 * stir * math.sin(t * 2.4)), 0, math.rad(5 * stir * math.sin(t * 1.7)))
+		posed.handR = pose.handR * CFrame.new(0, 2 * stir * math.abs(math.sin(t * 1.5)), 0)
 	end
 
 	return solve(def, posed)

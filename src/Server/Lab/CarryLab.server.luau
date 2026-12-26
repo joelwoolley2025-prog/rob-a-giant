@@ -8,7 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StudioTestService = game:GetService("StudioTestService")
 
-local args = StudioTestService:GetTestArgs() :: any
+local args = if game:GetService("RunService"):IsStudio() then StudioTestService:GetTestArgs() :: any else nil
 if type(args) ~= "table" or args.probe ~= "carry" then
 	return
 end
@@ -16,7 +16,7 @@ end
 local Net = require(ReplicatedStorage.Shared.Net)
 
 local SPEED = 10
-local LEAVE_AT, END_AT = 8, 13
+local LEAVE_AT, END_AT = 12.2, 18
 
 workspace:SetAttribute("LabProbe", "carry")
 workspace:SetAttribute("LabMode", args.mode)
@@ -45,7 +45,7 @@ for _, player in everyone do
 end
 workspace:SetAttribute("LabCarriers", table.concat(order, ","))
 
-local startAt = workspace:GetServerTimeNow() + 3
+local startAt = workspace:GetServerTimeNow() + 8
 if args.mode == "S" then
 	-- A server-owned body pulled along a server-side path, so the engine smooths it for every client.
 	local body = Instance.new("Part")
@@ -150,7 +150,7 @@ for _, player in everyone do
 		end
 	end
 	stalled = resumed or -1
-	table.insert(out, string.format("%s: input to movement %.0f ms | carriers off their slot median %.2f p95 %.2f | loot behind lead's screen median %.2f | after lead left: moving again in %.2f s, biggest jump %.2f | fps %.0f",
-		player.Name, report.response * 1000, report.gapMedian, report.gapP95, late[math.max(1, math.ceil(#late / 2))] or 0, stalled, jump, report.fps))
+	table.insert(out, string.format("%s: input to movement %.0f ms (%d starts) | carriers off their slot median %.2f p95 %.2f | loot behind lead's screen median %.2f | after lead left: moving again in %.2f s, biggest jump %.2f | fps %.0f",
+		player.Name, report.response * 1000, report.starts, report.gapMedian, report.gapP95, late[math.max(1, math.ceil(#late / 2))] or 0, stalled, jump, report.fps))
 end
 StudioTestService:EndTest(HttpService:JSONEncode({ mode = args.mode, players = #everyone, results = out }))

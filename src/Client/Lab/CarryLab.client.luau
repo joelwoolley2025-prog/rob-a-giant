@@ -58,7 +58,9 @@ Net.event("LabPlace").OnClientEvent:Connect(function(_, startAt: number, leaveAt
 	place(myId, frame :: CFrame, CarryMath.slots(#ids, SIZE)[table.find(ids, myId) or 1])
 
 	local pressedAt: number? = nil
-	local response = 0
+	local pressedFrom = Vector3.zero
+	local moving = false
+	local responses: { number } = {}
 	local driving = RunService.PreSimulation:Connect(function()
 		local now = workspace:GetServerTimeNow() - startAt
 		local list = carriers()
@@ -67,13 +69,18 @@ Net.event("LabPlace").OnClientEvent:Connect(function(_, startAt: number, leaveAt
 			return
 		end
 		local direction = Vector3.zero
-		if now > 1 and now < endAt then
-			direction = if now < 5 then Vector3.new(0, 0, 1) else Vector3.new(1, 0, 0)
+		if now > 0 and now < endAt then
+			-- One second moving, half a second stopped, so the start is measured many times over.
+			local lap = now // 1.5
+			if now % 1.5 < 1 then
+				direction = if lap % 2 == 0 then Vector3.new(0, 0, 1) else Vector3.new(1, 0, 0)
+			end
 		end
 		if slot == 1 then
-			if direction.Magnitude > 0 and not pressedAt and now < 2 then
-				pressedAt = os.clock()
+			if direction.Magnitude > 0 and not moving then
+				pressedAt, pressedFrom = os.clock(), lastFrame.Position
 			end
+			moving = direction.Magnitude > 0
 			if mode == "S" then
 				Net.unreliable("LabSteer"):FireServer(direction)
 			else
@@ -109,14 +116,11 @@ Net.event("LabPlace").OnClientEvent:Connect(function(_, startAt: number, leaveAt
 				table.insert(gaps, ((body.Position - shown * slots[index]) * Vector3.new(1, 0, 1)).Magnitude)
 			end
 		end
-		if pressedAt and response == 0 and (shown.Position - lastFrame.Position).Magnitude > 0.2 then
-			response = os.clock() - pressedAt
+		if pressedAt and (shown.Position - pressedFrom).Magnitude > 0.2 then
+			table.insert(responses, os.clock() - pressedAt)
+			pressedAt = nil
 		end
-		if not pressedAt then
-			lastFrame = shown
-		elseif response > 0 then
-			lastFrame = shown
-		end
+		lastFrame = shown
 		frames += 1
 		table.insert(t, now)
 		table.insert(p, shown.Position)
@@ -125,8 +129,9 @@ Net.event("LabPlace").OnClientEvent:Connect(function(_, startAt: number, leaveAt
 		if not reported and ((amLead and now > startAt + leaveAt - 0.1) or now > startAt + endAt) then
 			reported = true
 			table.sort(gaps)
+			table.sort(responses)
 			Net.event("LabReport"):FireServer({
-				t = t, p = p, response = response, fps = frames / (os.clock() - first),
+				t = t, p = p, response = responses[math.max(1, math.ceil(#responses / 2))] or -1, starts = #responses, fps = frames / (os.clock() - first),
 				gapMedian = gaps[math.max(1, math.ceil(#gaps * 0.5))] or 0,
 				gapP95 = gaps[math.max(1, math.ceil(#gaps * 0.95))] or 0,
 			})

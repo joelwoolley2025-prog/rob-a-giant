@@ -10,11 +10,11 @@ local ATTRIBUTE = "GiantCycle"
 
 local GiantCycle = {}
 
-GiantCycle.DEFAULT = { phase = "Asleep", start = 0, duration = 1e9, rest = "Slump", next = "Slump" } :: Cycle
+GiantCycle.DEFAULT = { phase = "Asleep", start = 0, duration = 1e9, rest = "Slump", next = "Slump", stir = 0 } :: Cycle
 
 function GiantCycle.write(cycle: Cycle)
 	ReplicatedStorage:SetAttribute(ATTRIBUTE, string.format(
-		"%s|%.4f|%.4f|%s|%s", cycle.phase, cycle.start, cycle.duration, cycle.rest, cycle.next))
+		"%s|%.4f|%.4f|%s|%s|%.3f", cycle.phase, cycle.start, cycle.duration, cycle.rest, cycle.next, cycle.stir or 0))
 end
 
 local cachedText: string? = nil
@@ -33,6 +33,7 @@ function GiantCycle.read(): Cycle
 		duration = tonumber(fields[3]) or 1e9,
 		rest = fields[4],
 		next = fields[5],
+		stir = tonumber(fields[6]) or 0,
 	}
 	return cached
 end

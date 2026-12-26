@@ -54,6 +54,9 @@ export type GiantDef = {
 	poses: { [string]: Pose },
 	restPoses: { string },
 	wake: { Key },
+	stomps: { number }, -- seconds into the wake when a foot lands
+	hair: { bone: string, at: Vector3 }, -- the nose hair that crews pull to wake it
+	spawnAt: { bone: string, at: Vector3 },
 	snorePeriod: number,
 	parts: { PartDef },
 }
@@ -65,6 +68,7 @@ export type Cycle = {
 	duration: number,
 	rest: string,
 	next: string,
+	stir: number, -- how unsettled it was (0 to 1) when this phase began
 }
 
 export type Bones = { [string]: CFrame }

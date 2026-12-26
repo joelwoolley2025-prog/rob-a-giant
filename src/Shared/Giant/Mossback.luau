@@ -84,6 +84,10 @@ local poses: { [string]: Pose } = {
 	},
 }
 
+-- The foot lands and everything above it stays put, so only the ground gets hit.
+poses.StompDown = table.clone(poses.Stomp)
+poses.StompDown.footR = poses.Stand.footR
+
 local SKIN = Color3.fromRGB(186, 140, 110)
 local CLOTH = Color3.fromRGB(120, 128, 122)
 local CLOTH_DARK = Color3.fromRGB(92, 98, 100)
@@ -112,6 +116,12 @@ add("ShoulderR", "Chest", "Beard", CLOTH_DARK, Vector3.new(34, 14, 48), CFrame.n
 add("Skull", "Head", "Ear", SKIN, Vector3.new(56, 56, 56), CFrame.new(0, 30, 0))
 add("Brow", "Head", "Ear", BEARD, Vector3.new(50, 6, 10), CFrame.new(0, 42, -30))
 add("Nose", "Head", "Ear", SKIN, Vector3.new(14, 16, 18), CFrame.new(0, 29, -35))
+for _, side in { -1, 1 } do
+	add("Eye" .. side, "Head", "Ear", Color3.fromRGB(240, 236, 220), Vector3.new(13, 9, 2), CFrame.new(side * 14, 36, -28.4))
+	add("Pupil" .. side, "Head", "Ear", Color3.fromRGB(40, 36, 48), Vector3.new(5, 7, 1), CFrame.new(side * 13, 36, -29.4))
+	add("Lid" .. side, "Head", "Ear", SKIN, Vector3.new(14, 10, 3), CFrame.new(side * 14, 36, -29))
+end
+add("NoseHair", "Head", "Ear", BOOT, Vector3.new(1.4, 14, 1.4), CFrame.new(9, 20, -42) * deg(0, 0, 6))
 add("EarL", "Head", "Ear", SKIN, Vector3.new(12, 24, 18), CFrame.new(-33, 30, 2))
 add("EarR", "Head", "Ear", SKIN, Vector3.new(12, 24, 18), CFrame.new(33, 30, 2))
 add("BeardTop", "Head", "Beard", BEARD, Vector3.new(50, 20, 18), CFrame.new(0, 10, -30))
@@ -120,7 +130,7 @@ add("BeardTip", "Head", "Beard", BEARD, Vector3.new(26, 24, 14), CFrame.new(0, -
 add("CrownBase", "Head", "Crown", METAL, Vector3.new(64, 8, 64), CFrame.new(0, 61, 0))
 for index = 0, 5 do
 	add("CrownSpike" .. index, "Head", "Crown", METAL, Vector3.new(10, 16, 6),
-		CFrame.new(0, 72, 0) * deg(0, index * 60) * CFrame.new(0, 0, -28))
+		CFrame.new(0, 72, 0) * deg(0, 30 + index * 60) * CFrame.new(0, 0, -28))
 end
 
 -- Limbs, mirrored
@@ -164,12 +174,23 @@ local def: GiantTypes.GiantDef = {
 		{ at = 6.4, pose = "Crouch" },
 		{ at = 10, pose = "Stand" },
 		{ at = 14, pose = "LookAround" },
+		{ at = 17, pose = "Stomp" },
+		{ at = 17.6, pose = "StompDown" },
+		{ at = 21, pose = "LookAround" },
+		{ at = 24.4, pose = "Stomp" },
+		{ at = 25, pose = "StompDown" },
+		{ at = 29, pose = "LookAround" },
+		{ at = 32.4, pose = "Stomp" },
+		{ at = 33, pose = "StompDown" },
 		{ at = -12, pose = "Stand" },
 		{ at = -9, pose = "Crouch" },
 		{ at = -5.5, pose = "Lean" },
 		{ at = -1, pose = "@next" },
 	},
 	snorePeriod = 4.8,
+	stomps = { 17.6, 25, 33 },
+	hair = { bone = "Head", at = Vector3.new(9, 24, -42) },
+	spawnAt = { bone = "HandL", at = Vector3.new(2, 2.5, -35) },
 	parts = parts,
 }
 

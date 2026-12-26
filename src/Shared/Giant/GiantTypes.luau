@@ -1,0 +1,72 @@
+--!strict
+-- Data shapes for a giant. A new giant is a new data module, not new code.
+
+export type Vec3 = Vector3
+
+-- One posed body. Hands and feet are targets; the limbs between are solved to reach them.
+export type Pose = {
+	root: CFrame, -- pelvis base, relative to the giant's origin on the ground
+	belly: CFrame, -- each spine rotation is relative to the bone below it
+	chest: CFrame,
+	head: CFrame,
+	handL: CFrame, -- wrist, palm faces +Y, fingers point -Z
+	handR: CFrame,
+	footL: CFrame, -- ankle, sole faces -Y, toes point -Z
+	footR: CFrame,
+	elbowL: Vector3, -- direction each joint bends towards
+	elbowR: Vector3,
+	kneeL: Vector3,
+	kneeR: Vector3,
+}
+
+-- A step in a sequence. Negative times count back from the end of the phase.
+-- "@rest" is the pose the giant fell asleep in, "@next" the one it settles into.
+export type Key = { at: number, pose: string }
+
+export type PartDef = {
+	name: string,
+	bone: string,
+	size: Vector3,
+	offset: CFrame,
+	color: Color3,
+	shape: Enum.PartType?,
+	zone: string?,
+	solid: boolean?, -- defaults to true
+}
+
+export type Skeleton = {
+	bellyAt: Vector3,
+	chestAt: Vector3,
+	headAt: Vector3,
+	shoulder: Vector3, -- left side; the right side mirrors X
+	upperArm: number,
+	foreArm: number,
+	hip: Vector3,
+	thigh: number,
+	shin: number,
+}
+
+export type GiantDef = {
+	id: string,
+	displayName: string,
+	origin: CFrame,
+	skeleton: Skeleton,
+	poses: { [string]: Pose },
+	restPoses: { string },
+	wake: { Key },
+	snorePeriod: number,
+	parts: { PartDef },
+}
+
+-- Everything needed to know where the giant is at any server time.
+export type Cycle = {
+	phase: string, -- "Asleep" | "Stirring" | "Awake"
+	start: number,
+	duration: number,
+	rest: string,
+	next: string,
+}
+
+export type Bones = { [string]: CFrame }
+
+return {}

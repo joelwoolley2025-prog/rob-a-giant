@@ -223,7 +223,7 @@ local function helpLine(phase: string): string
 	end
 	local fresh = freshZone()
 	if fresh then
-		return string.format("%s: open! Go and rob %s", string.upper(fresh.name), if fresh.key == "Boot" then "them" else "it")
+		return string.format("%s: open! Go and rob %s", string.upper(fresh.name), if string.sub(fresh.name, -1) == "s" then "them" else "it")
 	elseif Levels.of(me) < 3 then
 		return "Steal from his hands to level up"
 	elseif not Moments.sawWake and Moments.banked >= 5 then

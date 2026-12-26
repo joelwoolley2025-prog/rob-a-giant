@@ -8,9 +8,9 @@ local Shapes = require(ReplicatedStorage.Shared.Shapes)
 
 local rgb = Color3.fromRGB
 local TILE = 20
-local GRASS_A, GRASS_B = rgb(118, 200, 78), rgb(102, 184, 68)
-local PATH_A, PATH_B = rgb(236, 204, 150), rgb(224, 188, 134)
-local SAND, WATER = rgb(250, 222, 164), rgb(64, 150, 206)
+local GRASS_A, GRASS_B = rgb(104, 204, 58), rgb(78, 174, 48)
+local PATH_A, PATH_B = rgb(244, 202, 128), rgb(226, 176, 104)
+local SAND, WATER = rgb(255, 218, 140), rgb(30, 126, 214)
 
 export type Mood = {
 	clock: number, ambient: Color3, outdoor: Color3, bright: number, exposure: number,
@@ -19,21 +19,22 @@ export type Mood = {
 }
 
 -- One look per state of the giant. Everything glides between them.
+-- Rich colour comes from saturation and contrast; depth from darker, violet shadows and thinner haze up close.
 local MOODS: { [string]: Mood } = {
 	Asleep = {
-		clock = 17.05, ambient = rgb(126, 108, 154), outdoor = rgb(142, 124, 172), bright = 2.5, exposure = 0.05,
-		haze = 1.4, density = 0.24, air = rgb(222, 176, 220), decay = rgb(122, 92, 176), glare = 0.25,
-		tint = rgb(255, 248, 238), saturation = 0.16, contrast = 0.08, bloom = 0.35,
+		clock = 17.05, ambient = rgb(104, 84, 142), outdoor = rgb(118, 98, 162), bright = 2.9, exposure = 0.06,
+		haze = 1, density = 0.2, air = rgb(222, 176, 220), decay = rgb(122, 92, 176), glare = 0.25,
+		tint = rgb(255, 248, 238), saturation = 0.32, contrast = 0.16, bloom = 0.35,
 	},
 	Stirring = {
-		clock = 17.2, ambient = rgb(124, 98, 150), outdoor = rgb(140, 112, 166), bright = 2.4, exposure = 0.02,
-		haze = 2, density = 0.29, air = rgb(232, 140, 160), decay = rgb(130, 60, 130), glare = 0.4,
-		tint = rgb(255, 232, 226), saturation = 0.1, contrast = 0.14, bloom = 0.4,
+		clock = 17.2, ambient = rgb(102, 76, 138), outdoor = rgb(116, 88, 154), bright = 2.8, exposure = 0.03,
+		haze = 1.6, density = 0.25, air = rgb(232, 140, 160), decay = rgb(130, 60, 130), glare = 0.4,
+		tint = rgb(255, 232, 226), saturation = 0.27, contrast = 0.2, bloom = 0.4,
 	},
 	Awake = {
-		clock = 17.32, ambient = rgb(140, 104, 146), outdoor = rgb(158, 116, 156), bright = 2.7, exposure = 0.08,
-		haze = 2.2, density = 0.27, air = rgb(255, 146, 118), decay = rgb(146, 62, 120), glare = 0.6,
-		tint = rgb(255, 238, 230), saturation = 0.06, contrast = 0.12, bloom = 0.45,
+		clock = 17.32, ambient = rgb(118, 80, 134), outdoor = rgb(134, 92, 146), bright = 3, exposure = 0.08,
+		haze = 1.8, density = 0.24, air = rgb(255, 146, 118), decay = rgb(146, 62, 120), glare = 0.6,
+		tint = rgb(255, 238, 230), saturation = 0.24, contrast = 0.19, bloom = 0.45,
 	},
 }
 
@@ -95,7 +96,7 @@ local function ground(folder: Folder)
 	stretch.Parent = sea
 	local flat = CFrame.Angles(0, 0, math.rad(90))
 	local middle = Island.CENTRE
-	for index, ring in { { 20, 2.6, rgb(120, 196, 226) }, { 13, 2, rgb(168, 224, 234) }, { 8, 0.5, SAND } } do
+	for index, ring in { { 20, 2.6, rgb(74, 184, 232) }, { 13, 2, rgb(136, 224, 240) }, { 8, 0.5, SAND } } do
 		local wide = (Island.RADIUS + ring[1] :: number) * 2
 		local disc = Shapes.decor(Shapes.rod(Vector3.new(1, wide, wide), CFrame.new(middle - Vector3.new(0, (ring[2] :: number) + 0.5, 0)) * flat, ring[3] :: Color3))
 		disc.Name = "Shore" .. index
@@ -196,7 +197,7 @@ function World.start()
 	folder.Parent = workspace
 
 	Lighting.GlobalShadows = true
-	Lighting.EnvironmentDiffuseScale = 0.5
+	Lighting.EnvironmentDiffuseScale = 0.4
 	Lighting.EnvironmentSpecularScale = 0.4
 	Lighting.GeographicLatitude = -38
 	colour, bloom, air = find("ColorCorrectionEffect"), find("BloomEffect"), find("Atmosphere")
@@ -243,7 +244,7 @@ function World.update(dt: number, phase: string)
 	air.Haze, air.Density, air.Color, air.Decay, air.Glare = now.haze, now.density, now.air, now.decay, now.glare
 	gasp = math.max(0, gasp - dt * 1.7)
 	local drained = math.min(1, gasp * 1.6)
-	colour.TintColor, colour.Saturation, colour.Contrast = now.tint, now.saturation - 0.95 * drained, now.contrast + 0.2 * drained
+	colour.TintColor, colour.Saturation, colour.Contrast = now.tint, now.saturation - 1.1 * drained, now.contrast + 0.2 * drained
 	bloom.Intensity = now.bloom
 end
 

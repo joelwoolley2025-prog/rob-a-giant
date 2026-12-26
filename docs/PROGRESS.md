@@ -1,6 +1,6 @@
 # Progress
 
-Re-read this and [GDD.md](GDD.md) after any context compaction. Current milestone: **M2 started with the look, GUI and sound pass**, on branch `look-gui-sound`. It is built and waiting for the producer's verdict.
+Re-read this and [GDD.md](GDD.md) after any context compaction. Current milestone: **M2, levels and loot pass**. It lives on `main` at github.com/joelwoolley2025-prog/rob-a-giant. It is written, but **not yet played through in Studio**.
 
 **M1 playtest verdict (2026-12-26): "It wasn't fun yet."** The producer did not say why, and then set the current direction: "focus primarily on looks, gui, sounds, ect. go for the same gui and game feel as steal an egg". So the core loop has not been changed or proven fun. Ask again once the new look has been played.
 
@@ -9,7 +9,7 @@ Re-read this and [GDD.md](GDD.md) after any context compaction. Current mileston
 ### M0: Setup and originality check (2026-12-26)
 
 - Studio MCP connected to the open place, which held only a baseplate and a spawn point.
-- Git for Windows installed; repository created with `main` as the branch. Local only, no remote.
+- Git for Windows installed; repository created with `main` as the branch. On GitHub since 2026-12-26.
 - Script Sync live on three folders (see Setup below).
 - Title and concept searched on Roblox. Results are in [PLAN.md](PLAN.md).
 - Producer approved the sharper twist: "Wake it on purpose".
@@ -95,11 +95,37 @@ Reference: "Steal an Egg". We take its energy (fat outlined lettering, glossy ch
 
 **Not tested:** how anything *sounds* (sounds load and play, but Claude cannot hear them), real phones and their frame rate, gamepad, more than 3 players, the 5-minute timer wake, whether reduced shake and flashing feel reduced enough, the Settings window at phone size, the Crown Jewel being robbed with the new look.
 
+### Levels, loot and boosts pass (written 2026-12-26)
+
+The producer's seven requests, and where each one is:
+
+| Request | What was built |
+|---|---|
+| Softer snore | A low, filtered purr that swells and fades, with its own volume in Settings |
+| Progression and a goal | Levels and XP, saved between visits; the next goal is always on screen; The Climb window shows the whole road to the Crown Jewel |
+| Parts that need a higher level | Boots 3, Belt 6, Pockets 10, Beard 15, Ears 20, Crown 25, Jewel 30. The server refuses the loot; the climber's own game refuses the climb |
+| More loot | 34 treasures plus pocket change, with Golden, Dreaming and Cursed versions |
+| Small Robux boosts | Four 10-minute boosts and a 15-minute bundle, with receipts saved. **Not on sale until product ids go into `Boosts.luau`** |
+| Harder to steal | Tighter timing for rarer loot, bad pulls slip back, louder mistakes, faster grip loss, fleas that chase you |
+| Depth and saturation | Stronger colour and contrast, darker violet shadows, thinner haze, richer grass and sea; layered windows |
+
+Checked outside Studio on 2026-12-26, by running the shared modules on their own and type-checking everything:
+
+| Check | Result |
+|---|---|
+| All 31 loot spots land on a part of their own zone | Pass |
+| Every treasure has a mesh | Pass |
+| Hauls needed to open each part, on average odds | 5, 10, 16, 26, 41, 61; level 30 after 78 |
+| Solo bot stuck in open grass, once each side | Reproduced: it dithered at X = 78 with a heavy piece, touching nothing. The bot's steering is fixed; players were never affected |
+
+**Not tested:** the last colour values (nobody has looked at them), how the new snore sounds, the full loop after these changes, a real purchase, real saves, phones.
+
 ## Next
 
-1. Producer plays the new look and says what still isn't fun, and how the sound mix is.
-2. Act on that. If the loop is the problem, change the loop before adding content.
-3. Finish M2: the full first three minutes, proper climb, carry and glide animations, pings and emotes.
+1. Run the solo bot at level 1 and level 25, then a crew of 3, and look at the new colours in all three sleep states.
+2. Producer creates the five developer products and plays from a fresh start.
+3. Act on that. If the loop is the problem, change the loop before adding content.
+4. Finish M2: the full first three minutes, proper climb, carry and glide animations, pings and emotes.
 
 ## Known issues
 
@@ -113,9 +139,8 @@ Reference: "Steal an Egg". We take its energy (fat outlined lettering, glossy ch
 - **The server trusts where a rider says they are.** It checks reach from that place, but not speed. Needs hardening by M5.
 - **The Crown Jewel is easy to glide home** (9 s, solo). Balance after the playtest.
 - **Big avatar accessories can fill the camera** at spawn.
-- **Coins and strength reset every session.** Saves are M4.
 - **Console noise that isn't ours.** An empty playtest already logs a `HttpRequestsCache` data store access message and an asset-type error for `203785492`. The place had no other scripts, so the source is outside our code and not yet traced. Any *other* message counts as a failure.
-- **Studio can't use data stores yet.** "Studio access to APIs" is off for this experience. Saves need it in M4, and it is an experience setting, so the producer turns it on.
+- **Studio can't use data stores yet.** "Studio access to APIs" is off for this experience. Until then Studio playtests start from nothing. It is an experience setting, so the producer turns it on.
 - **Scripted tests stop at 8 clients.** The 12-player target needs real players on a private server.
 - **Title clash.** "Rob A Giant" and "Rob the Giant" already exist, both tiny. Revisit at M6.
 

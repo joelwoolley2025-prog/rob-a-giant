@@ -136,9 +136,14 @@ local function drive(to: Vector3, seconds: number, done: () -> boolean)
 		local root, humanoid = mover.root, mover.humanoid
 		if root and humanoid then
 			local at = root.Position
-			-- The boots stand between the giant and the camp. Walk round them.
-			local behind = at.Y < 26 and at.Z > -168 and math.abs(at.X) < 78
-			local goal = if behind then Vector3.new(if at.X < 0 then -88 else 88, 0, math.min(at.Z, -120)) else to
+			-- The boots stand between the giant and the camp. Go out to the side, then down past them, then in.
+			-- Turning in too early sends it back out again, and it dithers on the line with a heavy piece.
+			local beside = at.Y < 26 and at.Z > -168
+			local goal = to
+			if beside then
+				local side = if at.X < 0 then -1 else 1
+				goal = if math.abs(at.X) < 78 then Vector3.new(side * 88, 0, math.min(at.Z, -120)) else Vector3.new(side * 84, 0, -176)
+			end
 			local away = (goal - at) * Vector3.new(1, 0, 1)
 			if away.Magnitude > 2 then
 				-- Look where it is going: on a wall, forward means up.

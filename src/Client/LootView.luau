@@ -181,7 +181,7 @@ function LootView.add(self: LootView, node: Instance)
 	local from = node:GetAttribute("From") :: Vector3?
 	local view: View = {
 		id = node.Name, kind = kind, node = node, def = def, name = name, color = if special then special.color else rarity.color,
-		weight = LootDefs.weight(kind, variant), worth = (LootDefs.worth(kind, variant)), locked = false,
+		weight = LootDefs.weight(kind, variant), worth = if kind == "Change" then (LootDefs.change(Levels.of(me))) else (LootDefs.worth(kind, variant)), locked = false,
 		part = part, look = if prop.flat then RIGHT_WAY_UP else CFrame.identity,
 		mesh = part:FindFirstChildOfClass("SpecialMesh") :: SpecialMesh, tint = if special then prop.tint * special.tint else prop.tint,
 		tag = tag, topLine = topLine, tagLine = tagLine, beam = beam,

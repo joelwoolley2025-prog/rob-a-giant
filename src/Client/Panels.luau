@@ -127,6 +127,10 @@ local function buildStore(): () -> ()
 		local buy = Kit.button(card.root, "", 22, Look.GREY, { Name = "Buy", Position = UDim2.new(0, 9, 1, -66), Size = UDim2.new(1, -18, 0, 54), ZIndex = 23 }, function()
 			if testing then
 				Net.event("TryBoost"):FireServer(boost.key)
+			elseif me:GetAttribute("Unsaved") then
+				-- A boost is only handed over once it is saved, so don't take Robux for one that would have to wait.
+				Fx.play("tick", 0.5, 0.8)
+				Hud.popup("Saving is down. Please try again later", Hud.CORAL, 30)
 			elseif price then
 				MarketplaceService:PromptProductPurchase(me, boost.product)
 			else

@@ -69,6 +69,39 @@ RunService.PreAnimation:Connect(function()
 	end
 end)
 
+-- Flight recorder: if this player is ever flung faster than anything in the game should fling them, keep the lead-up.
+local flight: { string } = {}
+local recent: { string } = {}
+RunService.PostSimulation:Connect(function()
+	local root = mover.root :: BasePart?
+	if not root or #flight > 0 then
+		return
+	end
+	local v = root.AssemblyLinearVelocity
+	local near = ""
+	for _, other in Players:GetPlayers() do
+		local body = other ~= me and other.Character and other.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if body then
+			local rel = root.CFrame:PointToObjectSpace(body.Position)
+			near ..= string.format(" %s(%.1f %.1f %.1f)", other.Name, rel.X, rel.Y, rel.Z)
+		end
+	end
+	local held, slot = loot:mine()
+	table.insert(recent, string.format("%.2f at(%.0f %.0f %.0f) v(%.0f %.0f %.0f) %s bone %s slot %d%s", os.clock() - began,
+		root.Position.X, root.Position.Y, root.Position.Z, v.X, v.Y, v.Z, mover.mode, mover:bone() or "-", if held then slot else 0, near))
+	if #recent > 10 then
+		table.remove(recent, 1)
+	end
+	if v.Magnitude > 260 then
+		flight = table.clone(recent)
+		local names = {}
+		for _, part in workspace:GetPartsInPart(root) do
+			table.insert(names, part:GetFullName())
+		end
+		table.insert(flight, "inside: " .. table.concat(names, ", "))
+	end
+end)
+
 local function untilBeat(split: number)
 	local wait = Beat.untilNext(4.8, workspace:GetServerTimeNow(), split)
 	if wait < 0.6 then
@@ -171,7 +204,7 @@ end)
 
 Net.event("LabPlace").OnClientEvent:Connect(function()
 	Net.event("LabReport"):FireServer({
-		name = me.Name, coins = me:GetAttribute("Coins"), counts = counts, errors = errors,
+		name = me.Name, coins = me:GetAttribute("Coins"), counts = counts, errors = errors, flight = flight, capped = mover.capped,
 		fps = counts.frames / (os.clock() - began),
 	})
 end)

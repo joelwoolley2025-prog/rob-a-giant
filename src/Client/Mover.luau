@@ -15,6 +15,7 @@ local Rider = require(script.Parent.Rider)
 local M = Config.move
 local UP = Vector3.yAxis
 local WALL_GAP = 1.4 -- from the wall to the middle of the character
+local TURN_RATE = 6 -- radians a second, while gliding
 
 local player = Players.LocalPlayer
 
@@ -44,6 +45,7 @@ export type Mover = typeof(setmetatable({} :: {
 	downReturns: boolean,
 	thrownUntil: number,
 	thrownGlides: boolean,
+	capped: number, -- how often the speed limit had to step in
 	kite: Part,
 	awake: boolean,
 	learning: boolean, -- until the first bank, the glider opens by itself
@@ -71,7 +73,7 @@ function Mover.new(body: GiantBody.GiantBody, loot: LootView.LootView): Mover
 		body = body, loot = loot, rider = Rider.new(body), params = params,
 		ground = ground, glideFlat = Vector3.zero, glideY = 0, glideStall = 0, mode = "Free",
 		humanoid = nil, root = nil, grip = 100, slipped = false, wallBone = "", wallAt = Vector3.zero,
-		wallNormal = Vector3.zAxis, airFor = 0, fastest = 0, downUntil = 0, downReturns = false, thrownUntil = 0, thrownGlides = false, kite = kite,
+		wallNormal = Vector3.zAxis, airFor = 0, fastest = 0, downUntil = 0, downReturns = false, thrownUntil = 0, thrownGlides = false, capped = 0, kite = kite,
 		awake = false, learning = true, onDown = nil,
 	}, Mover)
 	UserInputService.JumpRequest:Connect(function()
@@ -300,9 +302,14 @@ function Mover.glide(self: Mover, dt: number, root: BasePart, humanoid: Humanoid
 	self.glideFlat = self.glideFlat:Lerp(wish.Unit * M.glideSpeed, 1 - math.exp(-2.2 * dt))
 	root.AssemblyLinearVelocity = self.glideFlat + UP * math.max(root.AssemblyLinearVelocity.Y, -fall)
 	root.AssemblyAngularVelocity = Vector3.zero
+	-- Turn at a steady rate. Facing the velocity directly would flip you, and your haul, right round in one frame.
+	local facing = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	facing = if facing.Magnitude > 0.05 then facing.Unit else wish.Unit
 	if self.glideFlat.Magnitude > 1 then
-		root.CFrame = CFrame.lookAlong(root.Position, self.glideFlat.Unit)
+		local turn = facing:Angle(self.glideFlat, UP)
+		facing = CFrame.fromAxisAngle(UP, math.clamp(turn, -TURN_RATE * dt, TURN_RATE * dt)) * facing
 	end
+	root.CFrame = CFrame.lookAlong(root.Position, facing)
 	self.kite.Transparency = 0.1
 	self.kite.CFrame = root.CFrame * CFrame.new(0, if held then 3.2 + held.def.size.Y + 1 else 3.6, 0) * CFrame.Angles(-0.15, 0, 0)
 
@@ -317,6 +324,23 @@ function Mover.glide(self: Mover, dt: number, root: BasePart, humanoid: Humanoid
 		Fx.play("land", 1, 0.4)
 	end
 end
+-- Physics can go wrong when a giant and four people share one spot. Never let it fling anyone out of the world.
+function Mover.govern(self: Mover, root: BasePart)
+	local v = root.AssemblyLinearVelocity
+	local flat = v * Vector3.new(1, 0, 1)
+	if not (v.Magnitude < 1e9) then
+		root.AssemblyLinearVelocity = Vector3.zero
+		self.capped += 1
+	elseif flat.Magnitude > M.topSpeed or math.abs(v.Y) > M.topFall then
+		flat = if flat.Magnitude > M.topSpeed then flat.Unit * M.topSpeed else flat
+		root.AssemblyLinearVelocity = flat + UP * math.clamp(v.Y, -M.topFall, M.topFall)
+		self.capped += 1
+	end
+	if not (root.Position.Magnitude < M.worldEdge) and self.onDown then
+		self.onDown("return")
+	end
+end
+
 function Mover.step(self: Mover, dt: number, awake: boolean)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -332,6 +356,7 @@ function Mover.step(self: Mover, dt: number, awake: boolean)
 		humanoid.MaxSlopeAngle = 48 -- anything steeper is a slide, or a climb
 	end
 
+	self:govern(root)
 	if self.mode ~= "Glide" then
 		self.kite.Transparency = 1
 	end

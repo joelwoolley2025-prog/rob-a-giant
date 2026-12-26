@@ -52,6 +52,9 @@ return {
 		gripHold = 2.5,
 		gripRegain = 45,
 		gripReady = 55, -- after slipping off, how much you need back before climbing again
+		topSpeed = 170, -- nothing in the game throws you faster than this
+		topFall = 420,
+		worldEdge = 1500, -- further from the giant than this, you are put back at camp
 		knockSpeed = 125,
 		glideFall = 13,
 		glideFallPerWeight = 5,

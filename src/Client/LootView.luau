@@ -143,6 +143,8 @@ local function shelfPlace(slot: number, size: Vector3): CFrame
 	return CFrame.new(SHELF + Vector3.new((index % 6) * 16, size.Y / 2, -(index // 6) * 11))
 end
 
+local glowing: View? = nil -- the piece lit up by a pry, so it can be put back afterwards
+
 function LootView.render(self: LootView)
 	local now = os.clock()
 	local petBusy = false
@@ -242,9 +244,11 @@ function LootView.render(self: LootView)
 			cf *= CFrame.new(math.noise(now * 30, 1) * power, self.pryGlow * 0.5, math.noise(now * 30, 5) * power)
 			view.part.Color = view.def.color:Lerp(Color3.new(1, 1, 1), self.pryGlow * 0.7)
 			view.part.Material = Enum.Material.Neon
-		elseif view.part.Material == Enum.Material.Neon and not view.def.awakeOnly then
+			glowing = view
+		elseif glowing == view then
+			glowing = nil
 			view.part.Color = view.def.color
-			view.part.Material = Enum.Material.SmoothPlastic
+			view.part.Material = if view.def.awakeOnly then Enum.Material.Neon else Enum.Material.SmoothPlastic
 		end
 		view.shown = cf
 		view.part.CFrame = cf

@@ -1,0 +1,12 @@
+# Studio local files
+*.rbxl.lock
+*.rbxlx.lock
+
+# Editor and OS noise
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Working captures; chosen launch shots go in docs/shots
+captures/

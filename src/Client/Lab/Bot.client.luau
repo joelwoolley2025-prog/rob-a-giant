@@ -45,7 +45,8 @@ Net.event("Effect").OnClientEvent:Connect(function(kind: string, data: any)
 	end
 end)
 
-RunService.PreRender:Connect(function()
+-- PreAnimation comes straight after drawing, so this compares what was actually on screen.
+RunService.PreAnimation:Connect(function()
 	counts.frames += 1
 	if mover.mode == "Down" then
 		counts.downs += 1

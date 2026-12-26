@@ -14,6 +14,7 @@ local FONT = Font.fromEnum(Enum.Font.FredokaOne)
 local Hud = {}
 Hud.CREAM, Hud.GOLD, Hud.CORAL = CREAM, GOLD, CORAL
 
+local touching: boolean = false -- on touch the button carries the word itself, not a key
 local gui = Instance.new("ScreenGui")
 gui.Name = "Hud"
 gui.ResetOnSpawn = false
@@ -209,13 +210,13 @@ function Hud.target(part: BasePart?, text: string?)
 end
 
 -- `closeness` runs 0 to 1 up to the beat; nil hides the ring. `hot` means a press now would count.
-function Hud.action(which: ActionButton, verb: string?, key: string, closeness: number?, hot: boolean?)
+function Hud.action(which: ActionButton, verb: string?, key: string, closeness: number?, hot: boolean?, short: string?)
 	which.button.Visible = verb ~= nil
 	if not verb then
 		return
 	end
 	which.verb.Text = verb
-	which.button.Text = key
+	which.button.Text = if touching then (short or verb) else key
 	which.ring.Visible = closeness ~= nil
 	which.target.Color = if hot then GOLD else CREAM
 	which.button.BackgroundColor3 = if hot then Color3.fromRGB(120, 92, 30) else INK
@@ -233,25 +234,57 @@ function Hud.update(dt: number)
 	end
 end
 
+local function jumpButton(): GuiObject?
+	local touchGui = Players.LocalPlayer:WaitForChild("PlayerGui"):FindFirstChild("TouchGui")
+	return touchGui and touchGui:FindFirstChild("JumpButton", true) :: GuiObject?
+end
+
 local function layout()
 	local view = workspace.CurrentCamera.ViewportSize
-	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	touching = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	scale.Scale = math.clamp(math.min(view.X / 1100, view.Y / 620), 0.62, 1.5)
-	if touch then
-		Hud.use.button.Position = UDim2.new(1, -190, 1, -150)
-		Hud.heave.button.Position = UDim2.new(1, -70, 1, -250)
+	local jump = if touching then jumpButton() else nil
+	local size = 82
+	if jump and jump.AbsoluteSize.X > 0 then
+		-- Sit around the real jump button, at least as big as it is, wherever this device puts it.
+		local s = scale.Scale
+		local across = jump.AbsoluteSize.X
+		size = math.max(across * 1.08, 66) / s
+		local middle = (jump.AbsolutePosition + jump.AbsoluteSize / 2 - gui.AbsolutePosition) / s
+		local step = across / 2 / s + size / 2 + 26
+		Hud.use.button.Position = UDim2.fromOffset(middle.X - step, middle.Y)
+		Hud.heave.button.Position = UDim2.fromOffset(middle.X - step * 0.18, middle.Y - step)
+	elseif touching then
+		Hud.use.button.Position = UDim2.new(1, -240, 1, -110)
+		Hud.heave.button.Position = UDim2.new(1, -100, 1, -240)
 	else
 		Hud.use.button.Position = UDim2.new(0.5, -70, 1, -90)
 		Hud.heave.button.Position = UDim2.new(0.5, 70, 1, -90)
 	end
+	for _, which in { Hud.use, Hud.heave } do
+		which.button.Size = UDim2.fromOffset(size, size)
+		which.button.TextWrapped = touching
+		which.button.TextSize = if touching then 22 else 32
+		which.verb.Visible = not touching
+	end
 end
-
 function Hud.start()
 	coins.Text = "0 coins"
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(layout)
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
+	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	gui.Parent = playerGui
 	layout()
-	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	playerGui.DescendantAdded:Connect(function(added)
+		if added.Name == "JumpButton" and added:IsA("GuiObject") then
+			added:GetPropertyChangedSignal("AbsolutePosition"):Connect(layout)
+			task.defer(layout)
+		end
+	end)
+	local jump = jumpButton()
+	if jump then
+		jump:GetPropertyChangedSignal("AbsolutePosition"):Connect(layout)
+	end
 end
 
 return Hud

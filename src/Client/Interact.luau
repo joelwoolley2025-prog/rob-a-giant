@@ -187,7 +187,7 @@ function Interact.update(self: Interact, up: boolean, asleepFor: number, pad: Ve
 	if root and self.mover.mode ~= "Down" and not held then
 		local hair = self.body.def.hair
 		local hairAt = self.body.bones[hair.bone] * hair.at
-		local target, distance = self.loot:nearest(root.Position, Config.pry.reach)
+		local target, distance = self.loot:nearest(root.Position - Vector3.new(0, 1.5, 0), Config.pry.reach)
 		local toHair = (root.Position - hairAt).Magnitude
 		self.atHair = toHair < Config.hair.reach and not (target and distance < 2.5) and not up
 		self.target = if self.atHair then nil else target
@@ -213,11 +213,11 @@ function Interact.update(self: Interact, up: boolean, asleepFor: number, pad: Ve
 		local closeness = 1 - math.min(beat / period, 1)
 		self.loot.pryGlow = closeness ^ 3
 		local grade = Beat.pryGrade(period, now)
-		Hud.action(Hud.use, "Let go on the snore", useKey, closeness, grade ~= "bad")
+		Hud.action(Hud.use, "Let go on the snore", useKey, closeness, grade ~= "bad", "Let go!")
 		Hud.target(prying.part, prying.def.name)
 	elseif lit then
 		local verb = if lit.state == "Stuck" then "Hold to pry" elseif lit.state == "Carried" then "Help carry" else "Pick up"
-		Hud.action(Hud.use, verb, useKey)
+		Hud.action(Hud.use, verb, useKey, nil, nil, if lit.state == "Stuck" then "Pry" elseif lit.state == "Carried" then "Help" else "Take")
 		local detail = if lit.def.awakeOnly and not up then "only while it stands" else string.format("%d coins", lit.def.value)
 		Hud.target(lit.part, lit.def.name .. "\n" .. detail .. (if lit.def.weight > 1 then string.format(" - needs %d", lit.def.weight) else ""))
 	else
@@ -225,7 +225,7 @@ function Interact.update(self: Interact, up: boolean, asleepFor: number, pad: Ve
 		if held then
 			Hud.action(Hud.use, if slot > 1 then "Let go" else "Drop", useKey)
 		elseif self.atPad then
-			Hud.action(Hud.use, string.format("Strength: %d", me:GetAttribute("StrengthCost") :: number? or 0), useKey)
+			Hud.action(Hud.use, string.format("Strength: %d", me:GetAttribute("StrengthCost") :: number? or 0), useKey, nil, nil, "Buy")
 		else
 			Hud.action(Hud.use, nil, useKey)
 		end
@@ -235,11 +235,11 @@ function Interact.update(self: Interact, up: boolean, asleepFor: number, pad: Ve
 		Hud.action(Hud.heave, "HEAVE!", heaveKey, 1 - half / (period / 2), halfHot)
 	elseif self.atHair then
 		if asleepFor < Config.hair.lockedFor then
-			Hud.action(Hud.heave, string.format("Nose hair in %ds", math.ceil(Config.hair.lockedFor - asleepFor)), heaveKey)
+			Hud.action(Hud.heave, string.format("Nose hair in %ds", math.ceil(Config.hair.lockedFor - asleepFor)), heaveKey, nil, nil, "Wait")
 		else
 			local needs = ReplicatedStorage:GetAttribute("HairNeeds") :: number? or 1
 			local verb = string.format("Wake it! %d%%", ReplicatedStorage:GetAttribute("Hair") :: number? or 0)
-			Hud.action(Hud.heave, if needs > 1 then verb .. string.format(" (%d together)", needs) else verb, heaveKey, 1 - half / (period / 2), halfHot)
+			Hud.action(Hud.heave, if needs > 1 then verb .. string.format(" (%d together)", needs) else verb, heaveKey, 1 - half / (period / 2), halfHot, "Pull!")
 		end
 	else
 		Hud.action(Hud.heave, nil, heaveKey)

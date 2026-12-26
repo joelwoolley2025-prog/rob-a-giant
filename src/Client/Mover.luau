@@ -26,7 +26,11 @@ export type Mover = typeof(setmetatable({} :: {
 	loot: LootView.LootView,
 	rider: Rider.Rider,
 	params: RaycastParams,
-	mode: string, -- "Free" | "Climb" | "Glide" | "Down"
+	ground: RaycastParams,
+	glideFlat: Vector3,
+	glideY: number, -- height last frame
+	glideStall: number, -- seconds without going up or down
+	mode: string, -- "Free" | "Climb" | "Glide" | "Thrown" | "Down"
 	humanoid: Humanoid?,
 	root: BasePart?,
 	grip: number,
@@ -38,6 +42,8 @@ export type Mover = typeof(setmetatable({} :: {
 	fastest: number, -- fastest fall since leaving the ground
 	downUntil: number,
 	downReturns: boolean,
+	thrownUntil: number,
+	thrownGlides: boolean,
 	kite: Part,
 	awake: boolean,
 	learning: boolean, -- until the first bank, the glider opens by itself
@@ -49,6 +55,9 @@ function Mover.new(body: GiantBody.GiantBody, loot: LootView.LootView): Mover
 	params.FilterType = Enum.RaycastFilterType.Include
 	params.FilterDescendantsInstances = { body.folder }
 
+	local ground = RaycastParams.new()
+	ground.FilterType = Enum.RaycastFilterType.Exclude
+
 	local kite = Instance.new("Part")
 	kite.Name = "Glider"
 	kite.Size = Vector3.new(9, 0.3, 4)
@@ -59,9 +68,10 @@ function Mover.new(body: GiantBody.GiantBody, loot: LootView.LootView): Mover
 	kite.Parent = workspace
 
 	local self = setmetatable({
-		body = body, loot = loot, rider = Rider.new(body), params = params, mode = "Free",
+		body = body, loot = loot, rider = Rider.new(body), params = params,
+		ground = ground, glideFlat = Vector3.zero, glideY = 0, glideStall = 0, mode = "Free",
 		humanoid = nil, root = nil, grip = 100, slipped = false, wallBone = "", wallAt = Vector3.zero,
-		wallNormal = Vector3.zAxis, airFor = 0, fastest = 0, downUntil = 0, downReturns = false, kite = kite,
+		wallNormal = Vector3.zAxis, airFor = 0, fastest = 0, downUntil = 0, downReturns = false, thrownUntil = 0, thrownGlides = false, kite = kite,
 		awake = false, learning = true, onDown = nil,
 	}, Mover)
 	UserInputService.JumpRequest:Connect(function()
@@ -84,9 +94,7 @@ function Mover.jump(self: Mover)
 		self:letGo()
 		root.AssemblyLinearVelocity = normal * 34 + UP * 46
 	elseif self.mode == "Free" and self.airFor > 0.35 and root.AssemblyLinearVelocity.Y < 0 then
-		self.mode = "Glide"
-		self.rider:attach(nil)
-		Fx.play("pop", 0.7, 0.5)
+		self:openGlider()
 	end
 end
 
@@ -114,10 +122,14 @@ function Mover.place(self: Mover, at: CFrame)
 	end
 end
 
-function Mover.throw(self: Mover, velocity: Vector3)
-	local root = self.root
-	if root then
+-- Flings the character for a moment. Humanoids brake hard in the air, so they are switched off while it lasts.
+function Mover.throw(self: Mover, velocity: Vector3, seconds: number, thenGlide: boolean)
+	local root, humanoid = self.root, self.humanoid
+	if root and humanoid and self.mode ~= "Down" then
 		self:letGo()
+		self.mode = "Thrown"
+		self.thrownUntil, self.thrownGlides = os.clock() + seconds, thenGlide
+		humanoid.PlatformStand = true
 		root.CFrame += UP * 2
 		root.AssemblyLinearVelocity = velocity
 	end
@@ -221,7 +233,14 @@ function Mover.climb(self: Mover, dt: number, root: BasePart, humanoid: Humanoid
 				root.CFrame = CFrame.lookAlong(blocked.Position + UP * 3, -normal * Vector3.new(1, 0, 1))
 				return
 			end
-			self:stickTo(blocked)
+			local lip = if blocked.Normal.Y < -0.6
+				then workspace:Raycast(at + normal * 14 + UP * 4.5, -normal * 14, self.params)
+				else nil
+			if lip and self.body.boneOf[lip.Instance] then
+				self:stickTo(lip)
+			elseif blocked.Normal.Y >= -0.6 then
+				self:stickTo(blocked)
+			end
 		else
 			local to = at + along * step
 			local ahead = workspace:Raycast(to + normal * 1.5, -normal * 6, self.params)
@@ -256,20 +275,48 @@ function Mover.climb(self: Mover, dt: number, root: BasePart, humanoid: Humanoid
 	root.AssemblyAngularVelocity = Vector3.zero
 end
 
-function Mover.glide(self: Mover, root: BasePart, humanoid: Humanoid)
+function Mover.openGlider(self: Mover)
+	local root, humanoid = self.root, self.humanoid
+	if root and humanoid then
+		self.mode = "Glide"
+		self.rider:attach(nil)
+		self.glideFlat = root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+		self.glideY, self.glideStall = root.Position.Y, 0
+		humanoid.PlatformStand = true -- a standing humanoid brakes in the air, which kills the glide
+		Fx.play("pop", 0.7, 0.5)
+	end
+end
+
+function Mover.glide(self: Mover, dt: number, root: BasePart, humanoid: Humanoid)
 	local held = self.loot:mine()
 	local fall = M.glideFall + (if held then held.def.weight * M.glideFallPerWeight else 0)
 	local wish = humanoid.MoveDirection
 	if wish.Magnitude < 0.1 then
 		wish = root.CFrame.LookVector * Vector3.new(1, 0, 1)
 	end
-	local velocity = root.AssemblyLinearVelocity
-	local flat = (velocity * Vector3.new(1, 0, 1)):Lerp(wish * M.glideSpeed, 0.06)
-	root.AssemblyLinearVelocity = Vector3.new(flat.X, math.max(velocity.Y, -fall), flat.Z)
+	if wish.Magnitude < 0.05 then
+		wish = -Vector3.zAxis -- tumbled over: head for the camp
+	end
+	self.glideFlat = self.glideFlat:Lerp(wish.Unit * M.glideSpeed, 1 - math.exp(-2.2 * dt))
+	root.AssemblyLinearVelocity = self.glideFlat + UP * math.max(root.AssemblyLinearVelocity.Y, -fall)
+	root.AssemblyAngularVelocity = Vector3.zero
+	if self.glideFlat.Magnitude > 1 then
+		root.CFrame = CFrame.lookAlong(root.Position, self.glideFlat.Unit)
+	end
 	self.kite.Transparency = 0.1
 	self.kite.CFrame = root.CFrame * CFrame.new(0, if held then 3.2 + held.def.size.Y + 1 else 3.6, 0) * CFrame.Angles(-0.15, 0, 0)
-end
 
+	self.ground.FilterDescendantsInstances = { root.Parent :: Instance }
+	local reach = humanoid.HipHeight + root.Size.Y / 2 + 0.8
+	-- Hung up on a ledge or against a wall: the ray misses the floor, but we have stopped falling.
+	local sinking = math.abs(root.Position.Y - self.glideY) / math.max(dt, 1e-3)
+	self.glideY = root.Position.Y
+	self.glideStall = if sinking < 2.5 then self.glideStall + dt else 0
+	if self.glideStall > 0.3 or (root.AssemblyLinearVelocity.Y <= 0 and workspace:Raycast(root.Position, -UP * reach, self.ground)) then
+		self:letGo()
+		Fx.play("land", 1, 0.4)
+	end
+end
 function Mover.step(self: Mover, dt: number, awake: boolean)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -302,6 +349,14 @@ function Mover.step(self: Mover, dt: number, awake: boolean)
 			end
 		end
 		return
+	elseif self.mode == "Thrown" then
+		if os.clock() >= self.thrownUntil then
+			self:letGo()
+			if self.thrownGlides then
+				self:openGlider()
+			end
+		end
+		return
 	elseif self.mode == "Climb" then
 		self:climb(dt, root, humanoid)
 		return
@@ -310,6 +365,9 @@ function Mover.step(self: Mover, dt: number, awake: boolean)
 	-- Carrying, but not in front: your place is set by whoever leads.
 	local held, slot = self.loot:mine()
 	if held and slot > 1 then
+		if self.mode == "Glide" then
+			self:letGo()
+		end
 		self.rider:step(dt)
 		local frame, slots = self.loot:carryFrame(held)
 		if frame and slots[slot] then
@@ -323,6 +381,12 @@ function Mover.step(self: Mover, dt: number, awake: boolean)
 		return
 	end
 
+	if self.mode == "Glide" then
+		self:glide(dt, root, humanoid)
+		self:tryClimb(root, humanoid)
+		return
+	end
+
 	local pace = 1
 	if held then
 		pace = CarryMath.pace(held.def.weight, self.loot:strength(held))
@@ -332,12 +396,10 @@ function Mover.step(self: Mover, dt: number, awake: boolean)
 	end
 	humanoid.WalkSpeed = M.walk * pace
 
-	if self.mode == "Free" then
-		self.rider:step(dt)
-	end
+	self.rider:step(dt)
 	local grounded = humanoid.FloorMaterial ~= Enum.Material.Air
 	if grounded then
-		if self.fastest > M.knockSpeed and self.mode ~= "Glide" then
+		if self.fastest > M.knockSpeed then
 			self.fastest = 0
 			self:knockDown("fall")
 			return
@@ -346,17 +408,17 @@ function Mover.step(self: Mover, dt: number, awake: boolean)
 			Fx.play("land", 1, 0.4)
 		end
 		self.mode = "Free"
-		self.airFor, self.fastest, self.slipped = 0, 0, false
+		self.airFor, self.fastest = 0, 0
 		self.grip = math.min(100, self.grip + M.gripRegain * dt)
+		-- Catch your breath after a slip, or you would hop at the wall forever without getting anywhere.
+		if self.grip >= M.gripReady then
+			self.slipped = false
+		end
 	else
 		self.airFor += dt
 		self.fastest = math.max(self.fastest, -root.AssemblyLinearVelocity.Y)
-		if self.learning and self.mode == "Free" and root.AssemblyLinearVelocity.Y < -55 then
+		if self.learning and root.AssemblyLinearVelocity.Y < -55 then
 			self:jump()
-		end
-		if self.mode == "Glide" then
-			self.fastest = 0
-			self:glide(root, humanoid)
 		end
 	end
 	self:tryClimb(root, humanoid)

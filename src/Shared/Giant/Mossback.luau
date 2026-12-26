@@ -114,6 +114,7 @@ add("ShoulderR", "Chest", "Beard", CLOTH_DARK, Vector3.new(34, 14, 48), CFrame.n
 
 -- Head
 add("Skull", "Head", "Ear", SKIN, Vector3.new(56, 56, 56), CFrame.new(0, 30, 0))
+add("Neck", "Head", "Ear", SKIN, Vector3.new(54, 16, 54), CFrame.new(0, -4, 0))
 add("Brow", "Head", "Ear", BEARD, Vector3.new(50, 6, 10), CFrame.new(0, 42, -30))
 add("Nose", "Head", "Ear", SKIN, Vector3.new(14, 16, 18), CFrame.new(0, 29, -35))
 for _, side in { -1, 1 } do
@@ -190,7 +191,7 @@ local def: GiantTypes.GiantDef = {
 	snorePeriod = 4.8,
 	stomps = { 17.6, 25, 33 },
 	hair = { bone = "Head", at = Vector3.new(9, 24, -42) },
-	spawnAt = { bone = "HandL", at = Vector3.new(2, 2.5, -35) },
+	spawnAt = { bone = "HandL", at = Vector3.new(-6, 2.5, -34) },
 	parts = parts,
 }
 

@@ -22,7 +22,7 @@ return {
 		perfect = 0.2, -- seconds either side of the snore
 		good = 0.5,
 		minHold = 0.45,
-		reach = 7,
+		reach = 9.5,
 		gain = { perfect = 2, good = 1, bad = 0.5 },
 	},
 	heave = {
@@ -32,7 +32,7 @@ return {
 	},
 	carry = {
 		maxCarriers = 4,
-		grabReach = 8,
+		grabReach = 9.5,
 		goblinAfter = 1.2,
 		goblinStrength = 1,
 		crewBonus = 0.1, -- extra per additional player, and everyone is paid in full
@@ -51,6 +51,7 @@ return {
 		gripClimb = 11, -- grip lost per second while moving on a wall
 		gripHold = 2.5,
 		gripRegain = 45,
+		gripReady = 55, -- after slipping off, how much you need back before climbing again
 		knockSpeed = 125,
 		glideFall = 13,
 		glideFallPerWeight = 5,

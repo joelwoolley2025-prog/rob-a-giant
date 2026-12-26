@@ -134,7 +134,7 @@ local function wakeMoments(tau: number)
 					mover:knockDown("stomp")
 				elseif gap < Config.stomp.near then
 					Hud.popup("CLOSE!", Hud.GOLD, 56)
-					mover:throw((root.Position - foot).Unit * 22 + Vector3.new(0, 44, 0))
+					mover:throw(((root.Position - foot) * Vector3.new(1, 0, 1)).Unit * 24 + Vector3.new(0, 44, 0), 0.4, false)
 				end
 			end
 		end
@@ -167,7 +167,8 @@ local function helpLine(up: boolean, phase: string): string
 		return if held then "Get it to the light for double pay" elseif up then "The Crown Jewel is loose. Watch the feet!" else ""
 	elseif held then
 		if banked == 0 then
-			return "Jump off! Glide to the light"
+			local high = mover.root and mover.root.Position.Y > 25
+			return if high then "Jump off! Glide to the light" else "Carry it to the light"
 		end
 		return if held.def.weight >= 2 then "Press HEAVE when the ring closes" else ""
 	elseif banked == 0 then
@@ -216,9 +217,17 @@ RunService.PreRender:Connect(function(dt)
 		lid.Transparency = if index == 1 then math.max(open, twitch) else open
 	end
 
+	-- Step back far enough to see over whatever you are carrying.
+	local held = loot:mine()
+	local wide = if held then 13 + math.max(held.def.size.X, held.def.size.Z) * 1.1 else 0.5
+	me.CameraMinZoomDistance = if held then math.max(me.CameraMinZoomDistance, 8) + (wide - math.max(me.CameraMinZoomDistance, 8)) * math.min(1, dt * 5) else 0.5
+
 	Hud.noise(ReplicatedStorage:GetAttribute("Noise") :: number? or 0, cycle.phase, up)
 	Hud.coins(me:GetAttribute("Coins") :: number? or 0)
 	Hud.grip(mover.grip, mover.grip < 99)
+	if RunService:IsStudio() then
+		me:SetAttribute("LabMode", mover.mode .. " " .. (mover:bone() or "-") .. " " .. math.round(mover.grip))
+	end
 	Hud.hint(helpLine(up, cycle.phase))
 	Hud.update(dt)
 	Fx.update(dt, mover.humanoid)
@@ -291,7 +300,7 @@ local reactions: { [string]: (any) -> () } = {
 			local head = body.bones.Head
 			if head:PointToObjectSpace(root.Position).Z < -14 then
 				-- Everyone on the beard gets blown clean off, towards the camp.
-				mover:throw(head.LookVector * 85 + Vector3.new(0, 70, 0))
+				mover:throw(head.LookVector * 95 + Vector3.new(0, 85, 0), 0.8, true)
 			end
 		end
 	end,

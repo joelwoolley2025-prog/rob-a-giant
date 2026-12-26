@@ -86,7 +86,7 @@ function LootView.add(self: LootView, node: Instance)
 	part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
 	if def.awakeOnly then
 		local light = Instance.new("PointLight")
-		light.Color, light.Range, light.Brightness = def.color, 60, 3
+		light.Color, light.Range, light.Brightness = def.color, 26, 1
 		light.Parent = part
 	end
 	part.Parent = self.folder
@@ -248,6 +248,10 @@ function LootView.render(self: LootView)
 		end
 		view.shown = cf
 		view.part.CFrame = cf
+		-- See through your own haul when it gets between you and the camera.
+		local close = state == "Carried" and table.find(view.carriers, tostring(me.UserId)) ~= nil
+			and (workspace.CurrentCamera.CFrame.Position - cf.Position).Magnitude < view.def.size.Magnitude * 1.6
+		view.part.Transparency += ((if close then 0.55 else 0) - view.part.Transparency) * 0.15
 	end
 
 	-- Your goblin trots along behind you when it has nothing to carry.

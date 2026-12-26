@@ -61,6 +61,8 @@ export type Skeleton = {
 	shin: number,
 }
 
+export type Waker = { key: string, name: string, bone: string, at: Vector3 }
+
 export type GiantDef = {
 	id: string,
 	displayName: string,
@@ -70,7 +72,7 @@ export type GiantDef = {
 	restPoses: { string },
 	wake: { Key },
 	stomps: { number }, -- seconds into the wake when a foot lands
-	hair: { bone: string, at: Vector3 }, -- the nose hair that crews pull to wake it
+	wakers: { Waker }, -- ticklish places: anyone brave enough can wake it here, on the beat
 	spawnAt: { bone: string, at: Vector3 },
 	snorePeriod: number,
 	parts: { PartDef },

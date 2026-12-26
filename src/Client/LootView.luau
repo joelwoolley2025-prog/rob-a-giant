@@ -5,6 +5,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CarryMath = require(ReplicatedStorage.Shared.Loot.CarryMath)
+local Config = require(ReplicatedStorage.Shared.Config)
 local Fx = require(script.Parent.Fx)
 local GiantBody = require(script.Parent.GiantBody)
 local GiantGeometry = require(ReplicatedStorage.Shared.Giant.GiantGeometry)
@@ -12,10 +13,13 @@ local Goblin = require(script.Parent.Goblin)
 local Island = require(ReplicatedStorage.Shared.Island)
 local Juice = require(script.Parent.Juice)
 local Kit = require(script.Parent.Kit)
+local Levels = require(ReplicatedStorage.Shared.Levels)
 local Look = require(ReplicatedStorage.Shared.Look)
 local LootDefs = require(ReplicatedStorage.Shared.Loot.LootDefs)
 local PropDefs = require(ReplicatedStorage.Shared.PropDefs)
 local Shapes = require(ReplicatedStorage.Shared.Shapes)
+local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
+local Variants = require(ReplicatedStorage.Shared.Loot.Variants)
 
 local BLEND = 0.35
 local LEAP = 16 -- how high banked loot arcs on its way to the display
@@ -26,11 +30,17 @@ export type View = {
 	kind: string,
 	node: Instance,
 	def: LootDefs.LootDef,
+	name: string, -- with its variant in front
+	color: Color3, -- of its rarity, or its variant
+	weight: number,
+	worth: number, -- before anyone's bonuses
+	locked: boolean, -- out of this player's league
 	part: BasePart,
 	look: CFrame, -- from the space the loot takes up to the mesh inside it
 	mesh: SpecialMesh,
 	tint: Vector3,
 	tag: BillboardGui,
+	topLine: TextLabel,
 	tagLine: TextLabel,
 	beam: BasePart?,
 	state: string,
@@ -96,7 +106,7 @@ function LootView.new(body: GiantBody.GiantBody): LootView
 end
 
 -- Rarity, name, value: three fat lines floating over everything worth taking.
-local function label(part: BasePart, def: LootDefs.LootDef, rarity: Look.Rarity): (BillboardGui, TextLabel)
+local function label(part: BasePart, def: LootDefs.LootDef, rarity: Look.Rarity, name: string, special: boolean): (BillboardGui, TextLabel, TextLabel)
 	local big = 1 + rarity.order * 0.12
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "Label"
@@ -106,30 +116,51 @@ local function label(part: BasePart, def: LootDefs.LootDef, rarity: Look.Rarity)
 	gui.LightInfluence = 0
 	gui.DistanceLowerLimit = 34 -- stops it filling the screen when you stand next to it
 	gui.MaxDistance = if rarity.order >= 6 then 900 elseif rarity.order >= 5 then 240 else 85 + rarity.order * 12
+	if special then
+		gui.MaxDistance = math.max(gui.MaxDistance, 200)
+	end
 	local lines = {
-		{ string.upper(rarity.name), rarity.color, 0, 0.27 }, { def.name, Color3.new(1, 1, 1), 0.26, 0.4 },
-		{ Look.short(def.value) .. " coins", Look.GOLD, 0.66, 0.32 },
+		{ string.upper(rarity.name), rarity.color, 0, 0.27 }, { name, Color3.new(1, 1, 1), 0.26, 0.4 }, { "", Look.GOLD, 0.66, 0.32 },
 	}
-	local last: TextLabel
-	for _, line in lines do
+	local first: TextLabel, last: TextLabel
+	for index, line in lines do
 		last = Kit.text(gui, line[1] :: string, 20, line[2] :: Color3, {
 			Position = UDim2.fromScale(0, line[3] :: number), Size = UDim2.fromScale(1, line[4] :: number), TextScaled = true,
 		})
+		if index == 1 then
+			first = last
+		end
 	end
 	gui.Adornee = part
 	gui.Parent = part
-	return gui, last
+	return gui, first, last
+end
+
+-- Loot you can't take yet is drawn in shadow, with the level it wants instead of a price.
+local function paint(view: View)
+	view.mesh.VertexColor = view.tint * (if view.locked and view.kind ~= "Jewel" then 0.6 else 1) -- the Jewel always shines
+	view.topLine.TextColor3 = if view.locked then Look.GREY else view.color
+	view.tagLine.Text = if view.locked then "NEEDS LEVEL " .. view.def.level else Look.short(view.worth) .. " coins"
+	view.tagLine.TextColor3 = if view.locked then Look.CORAL else Look.GOLD
 end
 
 function LootView.add(self: LootView, node: Instance)
 	local kind = node:GetAttribute("Kind") :: string
-	local def = LootDefs[kind]
+	local def = LootDefs.all[kind]
 	local prop = PropDefs[kind]
 	local rarity = Look.RARITY[def.rarity]
+	local variant = node:GetAttribute("Variant") :: string?
+	local special = Variants.get(variant)
 	local size = if prop.flat then Vector3.new(def.size.X, def.size.Z, def.size.Y) else def.size
 	local part = Shapes.decor(Shapes.prop(kind, size, CFrame.identity), true)
 	part.Name = node.Name
-	if rarity.order >= 3 then
+	if special then
+		-- Golden, Dreaming and Cursed pieces glow, so you can pick one out from the far side of the giant.
+		Juice.twinkle(part, special.color, 9, 9)
+		local light = Instance.new("PointLight")
+		light.Color, light.Range, light.Brightness = special.color, 26, 1.6
+		light.Parent = part
+	elseif rarity.order >= 3 then
 		Juice.twinkle(part, rarity.color, rarity.order - 1, rarity.order * 1.6)
 	end
 	local beam: BasePart? = nil
@@ -145,15 +176,21 @@ function LootView.add(self: LootView, node: Instance)
 		light.Parent = part
 	end
 	part.Parent = self.folder
-	local tag, tagLine = label(part, def, rarity)
+	local name = if special then special.name .. " " .. def.name else def.name
+	local tag, topLine, tagLine = label(part, def, rarity, name, special ~= nil)
 	local from = node:GetAttribute("From") :: Vector3?
-	self.views[node] = {
-		id = node.Name, kind = kind, node = node, def = def, part = part, look = if prop.flat then RIGHT_WAY_UP else CFrame.identity,
-		mesh = part:FindFirstChildOfClass("SpecialMesh") :: SpecialMesh, tint = prop.tint, tag = tag, tagLine = tagLine, beam = beam,
+	local view: View = {
+		id = node.Name, kind = kind, node = node, def = def, name = name, color = if special then special.color else rarity.color,
+		weight = LootDefs.weight(kind, variant), worth = (LootDefs.worth(kind, variant)), locked = false,
+		part = part, look = if prop.flat then RIGHT_WAY_UP else CFrame.identity,
+		mesh = part:FindFirstChildOfClass("SpecialMesh") :: SpecialMesh, tint = if special then prop.tint * special.tint else prop.tint,
+		tag = tag, topLine = topLine, tagLine = tagLine, beam = beam,
 		state = "", key = "", carriers = {},
 		shown = if from then CFrame.new(from) else CFrame.identity, blend = CFrame.identity, blendAt = 0, blendFor = BLEND,
 		fallFrom = from, fallAt = 0, fallTime = 0, goblins = {},
 	}
+	paint(view)
+	self.views[node] = view
 end
 
 local function rootOf(id: string): BasePart?
@@ -193,10 +230,10 @@ function LootView.strength(_self: LootView, view: View): number
 	local total = 0
 	for _, id in view.carriers do
 		if string.sub(id, 1, 1) == "g" then
-			total += 1
+			total += Config.carry.goblinStrength
 		else
 			local who = Players:GetPlayerByUserId(tonumber(id) :: number)
-			total += who and (who:GetAttribute("Strength") :: number?) or 1
+			total += if who then Upgrades.strength(who) else 1
 		end
 	end
 	return total
@@ -222,6 +259,7 @@ function LootView.render(self: LootView)
 	local now = os.clock()
 	local camera = workspace.CurrentCamera.CFrame.Position
 	local petBusy = false
+	local level = Levels.of(me)
 	for node, view in self.views do
 		local state = node:GetAttribute("State") :: string
 		local bone = node:GetAttribute("Bone") :: string
@@ -231,6 +269,11 @@ function LootView.render(self: LootView)
 		local wasState = view.state
 		view.state = state
 		view.carriers = if carried ~= "" then string.split(carried, ",") else {}
+		local locked = level < view.def.level and (state == "Stuck" or state == "Loose")
+		if locked ~= view.locked then
+			view.locked = locked
+			paint(view)
+		end
 
 		local target: CFrame
 		if state == "Carried" then
@@ -292,7 +335,8 @@ function LootView.render(self: LootView)
 				view.blend, view.blendAt, view.blendFor = target:ToObjectSpace(view.shown), now, BLEND
 				if state == "Banked" and wasState ~= "Banked" then
 					view.blendFor = 0.62
-					view.tagLine.Text = "+" .. string.format("%.1f", view.def.value * 0.005) .. "/s"
+					local earns = view.worth * Config.income.share
+					view.tagLine.Text = "+" .. (if earns < 10 then string.format("%.1f", earns) else Look.short(earns)) .. "/s"
 					view.tagLine.TextColor3 = Color3.fromRGB(150, 246, 108)
 					view.tag.MaxDistance = 60
 					task.delay(view.blendFor, function()
@@ -346,7 +390,7 @@ function LootView.render(self: LootView)
 			glowing = view
 		elseif glowing == view then
 			glowing = nil
-			view.mesh.VertexColor = view.tint
+			paint(view)
 		end
 		view.shown = cf
 		view.part.CFrame = cf * view.look
@@ -376,22 +420,31 @@ function LootView.render(self: LootView)
 	end
 end
 
--- The closest thing this player could act on, measured to its surface.
+-- The closest thing this player could act on, measured to its surface. Something they can't take yet only counts if
+-- there is nothing better in reach.
 function LootView.nearest(self: LootView, from: Vector3, reach: number): (View?, number)
 	local best: View?, bestDistance = nil, reach
+	local shut: View?, shutDistance = nil, reach
 	for _, view in self.views do
 		if view.state == "Banked" or view.state == "" or table.find(view.carriers, tostring(me.UserId)) then
 			continue
 		end
-		if view.state == "Carried" and view.def.weight < 2 then
+		if view.state == "Carried" and view.weight < 2 then
 			continue
 		end
 		local distance = GiantGeometry.boxDistance(view.shown, view.def.size, from)
-		if distance < bestDistance then
+		if view.locked then
+			if distance < shutDistance then
+				shut, shutDistance = view, distance
+			end
+		elseif distance < bestDistance then
 			best, bestDistance = view, distance
 		end
 	end
-	return best, bestDistance
+	if best then
+		return best, bestDistance
+	end
+	return shut, shutDistance
 end
 
 return LootView

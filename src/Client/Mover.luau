@@ -11,6 +11,7 @@ local GiantBody = require(script.Parent.GiantBody)
 local Glider = require(script.Parent.Glider)
 local Island = require(ReplicatedStorage.Shared.Island)
 local Juice = require(script.Parent.Juice)
+local Levels = require(ReplicatedStorage.Shared.Levels)
 local LootView = require(script.Parent.LootView)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Rider = require(script.Parent.Rider)
@@ -54,6 +55,9 @@ export type Mover = typeof(setmetatable({} :: {
 	awake: boolean,
 	learning: boolean, -- until the first bank, the glider opens by itself
 	onDown: ((string) -> ())?,
+	refusedAt: number,
+	shrugFor: number, -- seconds spent standing somewhere that isn't open yet
+	onBarred: ((Levels.Zone) -> ())?,
 }, Mover))
 
 function Mover.new(body: GiantBody.GiantBody, loot: LootView.LootView): Mover
@@ -69,7 +73,7 @@ function Mover.new(body: GiantBody.GiantBody, loot: LootView.LootView): Mover
 		ground = ground, glideFlat = Vector3.zero, glideY = 0, glideStall = 0, mode = "Free",
 		humanoid = nil, root = nil, grip = 100, slipped = false, wallBone = "", wallAt = Vector3.zero,
 		wallNormal = Vector3.zAxis, airFor = 0, fastest = 0, downUntil = 0, downReturns = false, thrownUntil = 0, thrownGlides = false, capped = 0, kite = Glider.new(workspace),
-		awake = false, learning = true, onDown = nil,
+		awake = false, learning = true, onDown = nil, refusedAt = 0, shrugFor = 0, onBarred = nil,
 	}, Mover)
 	UserInputService.JumpRequest:Connect(function()
 		self:jump()
@@ -156,6 +160,48 @@ function Mover.knockDown(self: Mover, why: string)
 	end
 end
 
+-- Says no, once in a while: this part of the giant isn't open to you yet.
+function Mover.refuse(self: Mover, key: string)
+	if os.clock() - self.refusedAt > 1.8 then
+		self.refusedAt = os.clock()
+		if self.onBarred then
+			self.onBarred(Levels.zone(key))
+		end
+	end
+end
+
+-- The bone behind a surface, if this player is allowed to hold on to it.
+function Mover.holds(self: Mover, hit: RaycastResult?): string?
+	local bone = hit and self.body.boneOf[hit.Instance]
+	local key = if hit and bone then hit.Instance:GetAttribute("Zone") :: string? else nil
+	if key and Levels.barred(player, key) then
+		self:refuse(key)
+		return nil
+	end
+	return bone
+end
+
+-- Standing where you don't belong yet: the giant's skin crawls and you are flicked off, glider open.
+function Mover.unwelcome(self: Mover, dt: number, root: BasePart)
+	local part = self.rider.part
+	local key = part and part:GetAttribute("Zone") :: string?
+	if not key or not Levels.barred(player, key) then
+		self.shrugFor = 0
+		return
+	end
+	self.shrugFor += dt
+	if self.shrugFor > M.shrugAfter then
+		self.shrugFor = 0
+		self:refuse(key)
+		local out = (root.Position - self.body.bones.Pelvis.Position) * Vector3.new(1, 0, 1)
+		local away = if out.Z < -4 or out.Magnitude < 1 then Vector3.new(math.clamp(out.X / 60, -1, 1), 0, -1).Unit else out.Unit
+		Fx.play("whoosh", 0.8, 0.9)
+		Fx.shake(0.5)
+		Juice.burst("dust", root.Position - UP * 2, 16)
+		self:throw(away * 62 + UP * 58, 0.55, true)
+	end
+end
+
 -- Stick controls for a wall: forward is up, whatever way the camera leans.
 local function wallInput(humanoid: Humanoid, right: Vector3): (number, number)
 	local camera = workspace.CurrentCamera.CFrame
@@ -171,12 +217,15 @@ end
 function Mover.tryClimb(self: Mover, root: BasePart, humanoid: Humanoid): boolean
 	local push = humanoid.MoveDirection
 	local held = self.loot:mine()
-	if push.Magnitude < 0.3 or self.slipped or self.grip < 8 or (held and held.def.weight >= 2) then
+	if push.Magnitude < 0.3 or self.slipped or self.grip < 8 or (held and held.weight >= 2) then
 		return false
 	end
 	local hit = workspace:Raycast(root.Position, push.Unit * 2.8, self.params)
-	local bone = hit and self.body.boneOf[hit.Instance]
-	if not hit or not bone or hit.Normal.Y > 0.72 or hit.Normal.Y < -0.6 or push.Unit:Dot(hit.Normal) > -0.35 then
+	if not hit or hit.Normal.Y > 0.72 or hit.Normal.Y < -0.6 or push.Unit:Dot(hit.Normal) > -0.35 then
+		return false
+	end
+	local bone = self:holds(hit)
+	if not bone then
 		return false
 	end
 	local frame = self.body.bones[bone]
@@ -227,38 +276,41 @@ function Mover.climb(self: Mover, dt: number, root: BasePart, humanoid: Humanoid
 
 	if moving then
 		local along = (up * rise + right * side).Unit
-		local step = M.climb * (if held then 0.75 else 1) * dt
+		local step = M.climb * Upgrades.value(player, "Speed") / 100 * (if held then 0.75 else 1) * dt
 		local blocked = workspace:Raycast(at, along * (1.8 + step), self.params)
 		if blocked and self.body.boneOf[blocked.Instance] then
-			if blocked.Normal.Y > 0.72 then
+			if not self:holds(blocked) then
+				-- Closed: stay where you are.
+			elseif blocked.Normal.Y > 0.72 then
 				self:letGo()
 				root.CFrame = CFrame.lookAlong(blocked.Position + UP * 3, -normal * Vector3.new(1, 0, 1))
 				return
-			end
-			local lip = if blocked.Normal.Y < -0.6
-				then workspace:Raycast(at + normal * 14 + UP * 4.5, -normal * 14, self.params)
-				else nil
-			if lip and self.body.boneOf[lip.Instance] then
-				self:stickTo(lip)
 			elseif blocked.Normal.Y >= -0.6 then
 				self:stickTo(blocked)
+			else
+				local lip = workspace:Raycast(at + normal * 14 + UP * 4.5, -normal * 14, self.params)
+				if lip and self:holds(lip) then
+					self:stickTo(lip)
+				end
 			end
 		else
 			local to = at + along * step
 			local ahead = workspace:Raycast(to + normal * 1.5, -normal * 6, self.params)
 			if ahead and self.body.boneOf[ahead.Instance] then
-				self:stickTo(ahead)
+				if self:holds(ahead) then
+					self:stickTo(ahead)
+				end
 			else
 				-- Nothing in front: either the top of a ledge or an outside corner.
 				local top = if rise > 0.2 then workspace:Raycast(to - normal * 3.4 + UP * 5, -UP * 8, self.params) else nil
-				if top and top.Normal.Y > 0.6 then
+				if top and top.Normal.Y > 0.6 and self:holds(top) then
 					self:letGo()
 					root.CFrame = CFrame.lookAlong(top.Position + UP * 3.1, (-normal * Vector3.new(1, 0, 1)).Unit)
 					root.AssemblyLinearVelocity = Vector3.zero
 					return
 				end
 				local corner = workspace:Raycast(to - normal * (WALL_GAP + 1), -along * 5, self.params)
-				if corner and self.body.boneOf[corner.Instance] then
+				if corner and self:holds(corner) then
 					self:stickTo(corner)
 				end
 			end
@@ -293,7 +345,9 @@ end
 
 function Mover.glide(self: Mover, dt: number, root: BasePart, humanoid: Humanoid)
 	local held = self.loot:mine()
-	local fall = M.glideFall + (if held then held.def.weight * M.glideFallPerWeight else 0)
+	-- Loot well within your strength barely matters. Loot beyond it drags you down.
+	local load = if held then held.weight / self.loot:strength(held) else 0
+	local fall = M.glideFall + M.glideFallPerLoad * math.max(0, load - 0.5)
 	local wish = humanoid.MoveDirection
 	if wish.Magnitude < 0.1 then
 		wish = root.CFrame.LookVector * Vector3.new(1, 0, 1)
@@ -447,16 +501,20 @@ function Mover.step(self: Mover, dt: number, awake: boolean)
 
 	local pace = 1
 	if held then
-		pace = CarryMath.pace(held.def.weight, self.loot:strength(held))
+		pace = CarryMath.pace(held.weight, self.loot:strength(held))
 		if workspace:GetServerTimeNow() < (held.node:GetAttribute("HeaveUntil") :: number? or 0) then
 			pace = math.min(pace * Config.heave.boost, 1.35)
 		end
 	end
-	humanoid.WalkSpeed = M.walk * pace
+	humanoid.WalkSpeed = M.walk * pace * Upgrades.value(player, "Speed") / 100
 
 	self.rider:step(dt)
 	local grounded = humanoid.FloorMaterial ~= Enum.Material.Air
 	if grounded then
+		self:unwelcome(dt, root)
+		if self.mode == "Thrown" then
+			return
+		end
 		if self.fastest > M.knockSpeed then
 			self.fastest = 0
 			self:knockDown("fall")

@@ -119,31 +119,44 @@ function Fx.chime(step: number, notes: number, volume: number?)
 end
 
 -- The snore -------------------------------------------------------------------------------------------------------------
--- The recording is very quiet, so it goes through two faders, each turned right up. One breath in per beat.
-local snoreGain = bus("SnoreGain", effectsBus)
-local snoreBus = bus("Snore", snoreGain)
-snoreGain.Volume, snoreBus.Volume = 3, 3
-local snores = { voice("rbxassetid://9113587042", snoreBus), voice("rbxassetid://9113587042", snoreBus) }
-local snoreTurn = 1
-for _, player in snores do
+-- A low, sleepy purr that swells and sinks. Everything goes through a low-pass filter, so there is no hiss or rasp,
+-- and nothing starts or stops suddenly: you hear it 80 times a session, so it has to stay out of the way.
+local velvet = Instance.new("AudioFilter")
+velvet.Name = "Velvet"
+velvet.FilterType = Enum.AudioFilterType.Lowpass24dB
+velvet.Frequency = 420
+velvet.Parent = output
+wire(velvet, effectsBus)
+local snoreBus = bus("Snore", velvet)
+local purrs = { voice("rbxassetid://9120047000", snoreBus), voice("rbxassetid://9120047000", snoreBus) }
+local sigh = voice("rbxassetid://9120718279", snoreBus)
+local purrTurn = 1
+for _, player in purrs do
 	player.AutoLoad = true
-	player.PlaybackRegion = NumberRange.new(0, 3.5)
+	player.Volume = 0
+end
+sigh.AutoLoad = true
+local PURR, SIGH = 0.3, 0.16
+
+local function swell(player: AudioPlayer, volume: number, seconds: number)
+	TweenService:Create(player, TweenInfo.new(seconds, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { Volume = volume }):Play()
 end
 
 -- Start of a breath in. `seconds` is how long until the peak, which is the moment to let go.
 function Fx.inhale(seconds: number, loudness: number)
-	snoreTurn = snoreTurn % #snores + 1
-	local player = snores[snoreTurn]
-	player.PlaybackSpeed = math.clamp(3.1 / seconds, 0.6, 1.6)
-	player.Volume = 3 * loudness
+	purrTurn = purrTurn % #purrs + 1
+	local player = purrs[purrTurn]
+	player.PlaybackSpeed = math.clamp(2.5 / seconds, 0.6, 1.1)
+	player.Volume = 0
 	player.TimePosition = 0
 	player:Play()
+	swell(player, PURR * loudness, seconds * 0.8)
 end
 
 function Fx.exhale(loudness: number)
-	Fx.stop(snores[snoreTurn])
-	Fx.play("whoosh", 0.5, 0.34 * loudness)
-	Fx.play("land", 0.42, 1.1 * loudness)
+	swell(purrs[purrTurn], 0, 0.9)
+	sigh.PlaybackSpeed, sigh.TimePosition, sigh.Volume = 0.42, 0.32, SIGH * loudness
+	sigh:Play()
 end
 
 -- Music -----------------------------------------------------------------------------------------------------------------
@@ -195,6 +208,7 @@ end
 Options.onChange(function()
 	effectsBus.Volume = Options.effects
 	musicBus.Volume = Options.music
+	snoreBus.Volume = Options.snore
 end)
 
 -- Camera ----------------------------------------------------------------------------------------------------------------

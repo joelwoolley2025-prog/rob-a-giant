@@ -106,7 +106,7 @@ function Shapes.prop(name: string, size: Vector3, at: CFrame): BasePart
 	local mesh = Instance.new("SpecialMesh")
 	mesh.MeshType = Enum.MeshType.FileMesh
 	mesh.MeshId = "rbxassetid://" .. def.mesh
-	mesh.TextureId = "rbxassetid://" .. def.texture
+	mesh.TextureId = if def.texture == 0 then "" else "rbxassetid://" .. def.texture
 	mesh.VertexColor = def.tint
 	mesh.Scale = size / def.native
 	mesh.Parent = part

@@ -5,8 +5,10 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local Boosts = require(ReplicatedStorage.Shared.Boosts)
 local Fx = require(script.Parent.Fx)
 local Kit = require(script.Parent.Kit)
+local Levels = require(ReplicatedStorage.Shared.Levels)
 local Look = require(ReplicatedStorage.Shared.Look)
 
 local WHITE = Color3.new(1, 1, 1)
@@ -79,23 +81,43 @@ local bannerText = Kit.text(banner, "ROB IT!  x2", 36, WHITE, { ZIndex = 3 })
 local bannerScale = Instance.new("UIScale")
 bannerScale.Parent = banner
 
--- Coins and menu ----------------------------------------------------------------------------------------------------------
-local side = Kit.frame(gui, { Name = "Side", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 16, 0.42, 0), Size = UDim2.fromOffset(230, 210), BackgroundTransparency = 1 })
-local purse = Kit.frame(side, { Name = "Purse", Size = UDim2.fromOffset(176, 48), Position = UDim2.fromOffset(20, 0), BackgroundColor3 = rgb(40, 33, 66) })
+-- Level, coins and menu ----------------------------------------------------------------------------------------------------
+local side = Kit.frame(gui, { Name = "Side", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 16, 0.42, 0), Size = UDim2.fromOffset(250, 302), BackgroundTransparency = 1 })
+
+local xpBar = Kit.frame(side, { Name = "Xp", Position = UDim2.fromOffset(34, 3), Size = UDim2.fromOffset(204, 30), BackgroundColor3 = rgb(40, 33, 66) })
+Kit.round(xpBar, 1)
+Kit.outline(xpBar, 4)
+local xpFill = Kit.frame(xpBar, { Position = UDim2.fromOffset(3, 3), Size = UDim2.new(0, 0, 1, -6), BackgroundColor3 = WHITE })
+Kit.round(xpFill, 1)
+Kit.gradient(xpFill, rgb(110, 226, 255), rgb(44, 132, 255))
+local xpText = Kit.text(xpBar, "", 17, WHITE, { Position = UDim2.fromOffset(26, 0), Size = UDim2.new(1, -30, 1, 0), ZIndex = 3 })
+local badgeLevel = Kit.frame(side, { Name = "Level", Size = UDim2.fromOffset(62, 62), BackgroundColor3 = WHITE, ZIndex = 4 })
+Kit.round(badgeLevel, 1)
+Kit.outline(badgeLevel, 4)
+Kit.gradient(badgeLevel, rgb(126, 214, 255), rgb(58, 88, 240))
+Kit.text(badgeLevel, "LEVEL", 13, WHITE, { Position = UDim2.fromOffset(0, 8), Size = UDim2.new(1, 0, 0, 12), ZIndex = 5 })
+local levelText = Kit.text(badgeLevel, "1", 33, WHITE, { Position = UDim2.fromOffset(0, 18), Size = UDim2.new(1, 0, 0, 36), ZIndex = 5 })
+local levelScale = Instance.new("UIScale")
+levelScale.Parent = badgeLevel
+-- What you are working towards, always in view
+local goalText = Kit.text(side, "", 18, CREAM, { Name = "Goal", Position = UDim2.fromOffset(70, 37), Size = UDim2.fromOffset(200, 24), TextXAlignment = Enum.TextXAlignment.Left })
+
+local purse = Kit.frame(side, { Name = "Purse", Size = UDim2.fromOffset(158, 46), Position = UDim2.fromOffset(20, 76), BackgroundColor3 = rgb(40, 33, 66) })
 Kit.round(purse, 1)
 Kit.outline(purse, 4)
 local purseScale = Instance.new("UIScale")
 purseScale.Parent = purse
 local purseCoin = Kit.coin(purse, 56, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 6, 0.5, 0), ZIndex = 3 })
 local coins = Kit.text(purse, "0", 33, GOLD, { Position = UDim2.fromOffset(42, 0), Size = UDim2.new(1, -52, 1, 0), TextXAlignment = Enum.TextXAlignment.Left })
-local income = Kit.text(side, "", 20, rgb(140, 240, 100), { Position = UDim2.fromOffset(64, 50), Size = UDim2.fromOffset(160, 22), TextXAlignment = Enum.TextXAlignment.Left })
+local income = Kit.text(side, "", 20, rgb(140, 240, 100), { Position = UDim2.fromOffset(188, 88), Size = UDim2.fromOffset(110, 22), TextXAlignment = Enum.TextXAlignment.Left })
 
 export type MenuButton = { button: Kit.Button, dot: Frame }
 
 local menuCount = 0
 -- `prop` is one of our treasures, used as the icon.
 function Hud.menu(name: string, prop: string?, glyph: string?, color: Color3, pressed: () -> ()): MenuButton
-	local made = Kit.button(side, "", 20, color, { Name = name, Position = UDim2.fromOffset(menuCount * 78, 84), Size = UDim2.fromOffset(68, 68) }, pressed)
+	local place = UDim2.fromOffset(menuCount % 3 * 80, 140 + menuCount // 3 * 84)
+	local made = Kit.button(side, "", 20, color, { Name = name, Position = place, Size = UDim2.fromOffset(70, 68) }, pressed)
 	menuCount += 1
 	if prop then
 		Kit.icon(made.face, prop, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromScale(1.02, 1.02), ZIndex = 3 })
@@ -108,6 +130,35 @@ function Hud.menu(name: string, prop: string?, glyph: string?, color: Color3, pr
 	Kit.outline(dot, 3)
 	Kit.text(dot, "!", 18, WHITE, { ZIndex = 9 })
 	return { button = made, dot = dot }
+end
+
+-- Boosts that are running, with the time they have left ---------------------------------------------------------------------
+local boostRow = Kit.frame(gui, { Name = "BoostTimers", Position = UDim2.new(0.5, 212, 0, 4), Size = UDim2.fromOffset(240, 60), BackgroundTransparency = 1 })
+local boostLine = Instance.new("UIListLayout")
+boostLine.FillDirection, boostLine.Padding = Enum.FillDirection.Horizontal, UDim.new(0, 10)
+boostLine.Parent = boostRow
+local boostChips: { [string]: { root: Frame, time: TextLabel } } = {}
+for _, boost in Boosts.list do
+	if not boost.gives then
+		local chip = Kit.frame(boostRow, { Name = boost.key, Size = UDim2.fromOffset(46, 46), BackgroundColor3 = WHITE, Visible = false })
+		Kit.round(chip, 1)
+		Kit.outline(chip, 3.5)
+		Kit.gradient(chip, boost.color:Lerp(WHITE, 0.25), boost.color:Lerp(Color3.new(), 0.3))
+		Kit.icon(chip, boost.prop, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.98, 0.98), ZIndex = 2 })
+		local time = Kit.text(chip, "", 16, WHITE, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 1, 2), Size = UDim2.fromOffset(60, 18), ZIndex = 3 })
+		boostChips[boost.key] = { root = chip, time = time }
+	end
+end
+
+function Hud.boosts()
+	for key, chip in boostChips do
+		local left = Boosts.left(Players.LocalPlayer, key)
+		chip.root.Visible = left > 0
+		if left > 0 then
+			chip.time.Text = string.format("%d:%02d", left // 60, left % 60)
+			chip.time.TextColor3 = if left < 15 and os.clock() % 0.6 < 0.3 then CORAL else WHITE
+		end
+	end
 end
 
 -- Grip, only while it matters ----------------------------------------------------------------------------------------------
@@ -270,6 +321,27 @@ function Hud.flyCoins(from: Vector3, count: number, amount: number)
 	end
 end
 
+-- The level badge. The bar slides up to where it should be; a new level empties it and makes the badge jump.
+local shownLevel, shownShare = 0, 0
+function Hud.level(level: number, xp: number, dt: number)
+	local need = Levels.need(level)
+	if level ~= shownLevel then
+		if shownLevel ~= 0 then
+			Kit.bump(levelScale, 0.5)
+			Kit.burst(badgeLevel, 12, rgb(110, 226, 255))
+		end
+		shownLevel, shownShare = level, 0
+		levelText.Text = tostring(level)
+		local at, what = Levels.goal(level)
+		goalText.Text = if at then string.format("Level %d opens %s", at, what) else what
+	end
+	local share = if level >= Levels.MAX then 1 else math.clamp(xp / need, 0, 1)
+	shownShare += (share - shownShare) * math.min(1, dt * 6)
+	xpFill.Size = UDim2.new(shownShare, -6 * shownShare, 1, -6)
+	xpFill.Visible = shownShare > 0.02
+	xpText.Text = if level >= Levels.MAX then "MAX" else string.format("%s / %s XP", Look.short(xp), Look.short(need))
+end
+
 local lastHint = ""
 function Hud.hint(text: string)
 	hint.Visible = text ~= "" and not banner.Visible
@@ -286,7 +358,7 @@ function Hud.grip(value: number, show: boolean)
 	gripFill.BackgroundColor3 = if value < 30 then (if os.clock() % 0.3 < 0.15 then WHITE else CORAL) elseif value < 60 then GOLD else rgb(130, 226, 96)
 end
 
-function Hud.target(part: BasePart?, word: string?, closeness: number?, hot: boolean?, done: number?)
+function Hud.target(part: BasePart?, word: string?, closeness: number?, hot: boolean?, done: number?, locked: boolean?)
 	tag.Enabled = part ~= nil
 	if not part then
 		return
@@ -294,8 +366,8 @@ function Hud.target(part: BasePart?, word: string?, closeness: number?, hot: boo
 	tag.Adornee = part
 	tagWord.Text = word or ""
 	tagRing.Visible = closeness ~= nil
-	tagGoalLine.Color = if hot then GOLD else WHITE
-	tagGoal.BackgroundColor3 = if hot then rgb(196, 134, 20) else INK
+	tagGoalLine.Color = if locked then CORAL elseif hot then GOLD else WHITE
+	tagGoal.BackgroundColor3 = if locked then rgb(120, 26, 46) elseif hot then rgb(196, 134, 20) else INK
 	tagScale.Scale = scale.Scale * (if hot then 1.18 else 1)
 	if closeness then
 		local wide = 58 + (1 - closeness) * 92
@@ -386,7 +458,7 @@ local function layout()
 	touching = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	scale.Scale = math.clamp(math.min(view.X / 1100, view.Y / 620), 0.6, 1.5)
 	-- A phone's thumbstick lives bottom left, so the menu sits higher there.
-	side.Position = if touching then UDim2.new(0, 14, 0.3, 0) else UDim2.new(0, 16, 0.44, 0)
+	side.Position = if touching then UDim2.new(0, 14, 0.33, 0) else UDim2.new(0, 16, 0.44, 0)
 	local jump = if touching then jumpButton() else nil
 	local size = 86
 	if jump and jump.AbsoluteSize.X > 0 then

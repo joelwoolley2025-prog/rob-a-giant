@@ -1,5 +1,6 @@
 --!strict
--- Lab only. Referees a bot match: { bot = "solo" | "crew", players = n, seconds = s, wakeAt = s?, leaveAt = s? }
+-- Lab only. Referees a bot match:
+-- { bot = "solo" | "crew", players = n, seconds = s, wakeAt = s?, leaveAt = s?, level = n?, strength = n? }
 
 local HttpService = game:GetService("HttpService")
 local LogService = game:GetService("LogService")
@@ -31,6 +32,15 @@ while #Players:GetPlayers() < args.players and os.clock() - began < 25 do
 	task.wait(0.1)
 end
 began = os.clock()
+for _, player in Players:GetPlayers() do
+	while not player:GetAttribute("Loaded") do
+		task.wait()
+	end
+	if args.level then
+		player:SetAttribute("Level", args.level)
+		player:SetAttribute("Strength", args.strength or 1)
+	end
+end
 SleepService.onPhase(function(phase, reason)
 	table.insert(phases, string.format("%ds %s (%s)", os.clock() - began, phase, reason))
 end)

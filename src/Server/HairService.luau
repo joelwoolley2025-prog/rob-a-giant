@@ -1,10 +1,11 @@
 --!strict
--- The deliberate wake. Pull the nose hair on the beat until the giant sneezes itself awake.
+-- The deliberate wake. Tickle its toe or pull its nose hair on the beat until the giant can't sleep any more.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Beat = require(ReplicatedStorage.Shared.Beat)
 local Config = require(ReplicatedStorage.Shared.Config)
+local GiantTypes = require(ReplicatedStorage.Shared.Giant.GiantTypes)
 local Net = require(ReplicatedStorage.Shared.Net)
 local LootService = require(script.Parent.LootService)
 local PlayerState = require(script.Parent.PlayerState)
@@ -13,7 +14,7 @@ local SleepService = require(script.Parent.SleepService)
 local HairService = {}
 
 local progress = 0
-local sneezing = false
+local waking = false
 local pulls: { [Player]: number } = {}
 local lastBeat = 0
 
@@ -29,25 +30,34 @@ local function set(value: number)
 	ReplicatedStorage:SetAttribute("HairNeeds", pullersNeeded())
 end
 
+local function reached(position: Vector3): GiantTypes.Waker?
+	local bones = SleepService.bones()
+	for _, waker in SleepService.giant().wakers do
+		if (position - bones[waker.bone] * waker.at).Magnitude <= Config.hair.reach + 7 then
+			return waker
+		end
+	end
+	return nil
+end
+
 function HairService.start()
 	set(0)
 	Net.event("Hair").OnServerEvent:Connect(function(player: Player, pressedAt: any)
 		local at = LootService.pressTime(pressedAt)
-		if not at or sneezing or SleepService.phase() == "Awake" or not PlayerState.allow(player, "hair", 0.25) then
+		if not at or waking or SleepService.phase() == "Awake" or not PlayerState.allow(player, "hair", 0.25) then
 			return
 		end
 		if SleepService.sleptFor() < Config.hair.lockedFor then
 			return
 		end
-		local giant = SleepService.giant()
 		local position = PlayerState.position(player)
-		if not position or (position - SleepService.bones()[giant.hair.bone] * giant.hair.at).Magnitude > Config.hair.reach + 7 then
+		local waker = position and reached(position)
+		if not waker then
 			return
 		end
-		local hit, beat = Beat.heaveHit(giant.snorePeriod, at)
+		local hit, beat = Beat.heaveHit(SleepService.giant().snorePeriod, at)
 		if not hit then
 			set(progress - 0.08)
-			Net.event("Effect"):FireAllClients("hairMiss", { who = player.UserId })
 			return
 		end
 		pulls[player] = beat
@@ -63,14 +73,14 @@ function HairService.start()
 		end
 		lastBeat = beat
 		set(progress + Config.hair.perBeat)
-		Net.event("Effect"):FireAllClients("hairPull", { progress = progress })
+		Net.event("Effect"):FireAllClients("hairPull", { progress = progress, key = waker.key })
 		if progress >= 0.99 then
-			sneezing = true
-			Net.event("Effect"):FireAllClients("sneezeWarning", { who = player.UserId, seconds = Config.hair.warning })
+			waking = true
+			Net.event("Effect"):FireAllClients("wakeWarning", { who = player.UserId, key = waker.key })
 			task.wait(Config.hair.warning)
-			Net.event("Effect"):FireAllClients("sneeze", {})
-			SleepService.wake("sneeze")
-			sneezing = false
+			Net.event("Effect"):FireAllClients("wakeUp", { key = waker.key })
+			SleepService.wake(waker.key)
+			waking = false
 			set(0)
 		end
 	end)
@@ -80,7 +90,7 @@ function HairService.start()
 	task.spawn(function()
 		while true do
 			task.wait(1)
-			if progress > 0 and not sneezing then
+			if progress > 0 and not waking then
 				set(progress - Config.hair.decay)
 			end
 		end

@@ -227,6 +227,9 @@ function World.gasp()
 end
 
 function World.update(dt: number, phase: string)
+	if workspace:GetAttribute("LabLook") then
+		return -- somebody is trying out lighting by hand
+	end
 	local want: any = MOODS[phase] or MOODS.Asleep
 	local alpha = 1 - math.exp(-dt * (if phase == "Awake" then 1.6 else 0.7))
 	for key, value in want do

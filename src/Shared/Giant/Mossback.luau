@@ -138,7 +138,7 @@ end
 -- Limbs, mirrored
 for _, side in { "L", "R" } do
 	local sign = if side == "L" then -1 else 1
-	add("Bicep" .. side, "UpperArm" .. side, "Beard", SHIRT, Vector3.new(28, 74, 28), CFrame.new(0, -34, 0), CLOTH)
+	add("Bicep" .. side, "UpperArm" .. side, "Hand", SHIRT, Vector3.new(28, 74, 28), CFrame.new(0, -34, 0), CLOTH)
 	add("Sleeve" .. side, "ForeArm" .. side, "Hand", SHIRT, Vector3.new(30, 62, 30), CFrame.new(0, -29, 0), CLOTH)
 	add("Palm" .. side, "Hand" .. side, "Hand", SKIN, Vector3.new(40, 9, 38), CFrame.new(0, -2, -18))
 	add("Thumb" .. side, "Hand" .. side, "Hand", SKIN, Vector3.new(9, 9, 22), CFrame.new(sign * -23, 3, -16) * deg(18))
@@ -146,7 +146,7 @@ for _, side in { "L", "R" } do
 		add("Finger" .. finger .. side, "Hand" .. side, "Hand", SKIN, Vector3.new(8.5, 8, 22),
 			CFrame.new(-15 + finger * 10, 1, -44) * deg(22))
 	end
-	add("Thigh" .. side, "Thigh" .. side, "Pocket", TROUSERS, Vector3.new(36, 72, 36), CFrame.new(0, -32, 0), CLOTH)
+	add("Thigh" .. side, "Thigh" .. side, "Boot", TROUSERS, Vector3.new(36, 72, 36), CFrame.new(0, -32, 0), CLOTH)
 	add("Shin" .. side, "Shin" .. side, "Boot", LEATHER, Vector3.new(34, 58, 34), CFrame.new(0, -28, 0), WOVEN)
 	add("BootCuff" .. side, "Shin" .. side, "Boot", WOOL, Vector3.new(42, 10, 42), CFrame.new(0, -10, 0), CLOTH)
 	add("BootFoot" .. side, "Foot" .. side, "Boot", LEATHER, Vector3.new(38, 26, 66), CFrame.new(0, -10, -16), WOVEN)
@@ -190,7 +190,10 @@ local def: GiantTypes.GiantDef = {
 	},
 	snorePeriod = 4.8,
 	stomps = { 17.6, 25, 33 },
-	hair = { bone = "Head", at = Vector3.new(9, 24, -42) },
+	wakers = {
+		{ key = "toe", name = "Tickle its toe", bone = "FootR", at = Vector3.new(3, -26, -16) },
+		{ key = "hair", name = "Pull its nose hair", bone = "Head", at = Vector3.new(9, 24, -42) },
+	},
 	spawnAt = { bone = "HandL", at = Vector3.new(-6, 2.5, -34) },
 	parts = parts,
 }

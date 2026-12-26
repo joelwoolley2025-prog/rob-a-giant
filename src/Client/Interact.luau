@@ -6,9 +6,11 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Beat = require(ReplicatedStorage.Shared.Beat)
+local Boosts = require(ReplicatedStorage.Shared.Boosts)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Fx = require(script.Parent.Fx)
 local GiantBody = require(script.Parent.GiantBody)
+local GiantTypes = require(ReplicatedStorage.Shared.Giant.GiantTypes)
 local Hud = require(script.Parent.Hud)
 local Juice = require(script.Parent.Juice)
 local Look = require(ReplicatedStorage.Shared.Look)
@@ -29,7 +31,7 @@ export type Interact = typeof(setmetatable({} :: {
 	useAction: InputAction,
 	heaveAction: InputAction,
 	target: LootView.View?,
-	atHair: boolean,
+	waker: GiantTypes.Waker?, -- the ticklish spot within reach
 	atPad: boolean,
 	pryView: LootView.View?,
 	pryAt: number,
@@ -70,7 +72,7 @@ function Interact.new(body: GiantBody.GiantBody, loot: LootView.LootView, mover:
 		body = body, loot = loot, mover = mover, glow = glow,
 		useAction = action(context, "Use", { Enum.KeyCode.E, Enum.KeyCode.ButtonX }, Hud.use.button),
 		heaveAction = action(context, "Heave", { Enum.KeyCode.F, Enum.KeyCode.ButtonY }, Hud.heave.button),
-		target = nil, atHair = false, atPad = false, pryView = nil, pryAt = 0, up = false, creak = nil, onPad = nil,
+		target = nil, waker = nil, atPad = false, pryView = nil, pryAt = 0, up = false, creak = nil, onPad = nil,
 	}, Interact)
 	context.Parent = ReplicatedStorage
 	self.useAction.Pressed:Connect(function()
@@ -85,6 +87,11 @@ function Interact.new(body: GiantBody.GiantBody, loot: LootView.LootView, mover:
 	return self
 end
 
+-- How forgiving this player's timing is on this piece.
+local function window(view: LootView.View): number
+	return view.def.window * Boosts.ease(me)
+end
+
 function Interact.use(self: Interact)
 	if self.mover.mode == "Down" then
 		return
@@ -94,6 +101,13 @@ function Interact.use(self: Interact)
 	if held then
 		Net.event("Drop"):FireServer()
 		Fx.play("swish", 0.9, 0.5)
+	elseif target and target.locked then
+		-- It doesn't budge: a rattle, a clunk, and the level it wants.
+		Hud.popup("You need level " .. target.def.level .. "!", Hud.CORAL, 44)
+		Hud.hit(Hud.use, false)
+		Fx.play("tick", 0.45, 1)
+		Fx.play("land", 1.5, 0.6)
+		Fx.shake(0.3)
 	elseif target and target.state == "Stuck" then
 		if target.def.awakeOnly and not self.up then
 			Hud.popup("Only comes loose while the giant is awake!", Hud.CREAM, 30)
@@ -111,7 +125,7 @@ function Interact.use(self: Interact)
 		Fx.play("pop", 1.2, 0.6)
 		Juice.burst("star", target.shown.Position, 6)
 		Hud.hit(Hud.use, true)
-	elseif self.atHair then
+	elseif self.waker then
 		self:pull()
 	elseif self.atPad then
 		Fx.play("click", 1, 0.9)
@@ -124,7 +138,6 @@ end
 -- What letting go looks and sounds like, by how well it was timed and whether the piece came free.
 local function celebrate(view: LootView.View, grade: string, free: boolean)
 	local at, out = view.shown.Position, view.shown.UpVector
-	local paint = Look.RARITY[view.def.rarity].color
 	if grade == "perfect" then
 		Hud.popup("PERFECT!", Hud.GOLD, 54)
 		Fx.chime(3, if free then 5 else 3)
@@ -135,7 +148,7 @@ local function celebrate(view: LootView.View, grade: string, free: boolean)
 		Fx.chime(1, 2)
 		Juice.ring(at, out, 20, WHITE)
 	else
-		Hud.popup("TOO LOUD!", Hud.CORAL, 46)
+		Hud.popup("TOO LOUD! It slipped back", Hud.CORAL, 40)
 		Fx.play("squeal", 0.7, 0.8)
 		Fx.play("crash", 1.7, 0.3)
 	end
@@ -147,7 +160,7 @@ local function celebrate(view: LootView.View, grade: string, free: boolean)
 		Fx.punch(9)
 		Fx.shake(0.6)
 		Juice.burst("chips", at, 26)
-		Juice.burst("sparkle", at, 26, paint)
+		Juice.burst("sparkle", at, 26, view.color)
 		Juice.burst("dust", at, 10)
 	else
 		Fx.play("land", 1.4, 0.8)
@@ -171,16 +184,16 @@ function Interact.stopPry(self: Interact, onPurpose: boolean)
 	if not onPurpose or os.clock() - self.pryAt < Config.pry.minHold then
 		Net.event("PryEnd"):FireServer(0)
 		if onPurpose then
-			Hud.popup("Hold it, then let go on the snore", Hud.CREAM, 28)
+			Hud.popup("Hold it, then let go when the ring closes", Hud.CREAM, 28)
 		end
 		return
 	end
-	local grade = Beat.pryGrade(self.body.def.snorePeriod, now)
+	local grade = Beat.pryGrade(self.body.def.snorePeriod, now, window(view))
 	Net.event("PryEnd"):FireServer(now)
 	celebrate(view, grade, (view.node:GetAttribute("Pried") :: number) + Config.pry.gain[grade] >= view.def.tough)
 end
 
--- HEAVE and the nose hair are the same skill: press on the beat.
+-- HEAVE and waking the giant are the same skill: press on the beat.
 function Interact.pull(self: Interact)
 	if self.mover.mode == "Down" then
 		return
@@ -188,9 +201,9 @@ function Interact.pull(self: Interact)
 	local now = workspace:GetServerTimeNow()
 	local held = self.loot:mine()
 	local hit = Beat.heaveHit(self.body.def.snorePeriod, now)
-	if held and held.def.weight >= 2 then
+	if held and held.weight >= 2 then
 		Net.event("Heave"):FireServer(now)
-	elseif self.atHair then
+	elseif self.waker then
 		Net.event("Hair"):FireServer(now)
 	else
 		return
@@ -227,14 +240,17 @@ function Interact.update(self: Interact, up: boolean, asleepFor: number, pad: Ve
 	local now = workspace:GetServerTimeNow()
 	local useKey, heaveKey = self:keyText(self.useAction), self:keyText(self.heaveAction)
 
-	self.target, self.atHair, self.atPad = nil, false, false
+	self.target, self.waker, self.atPad = nil, nil, false
 	if root and self.mover.mode ~= "Down" and not held then
-		local hair = self.body.def.hair
-		local hairAt = self.body.bones[hair.bone] * hair.at
 		local target, distance = self.loot:nearest(root.Position - Vector3.new(0, 1.5, 0), Config.pry.reach)
-		local toHair = (root.Position - hairAt).Magnitude
-		self.atHair = toHair < Config.hair.reach and not (target and distance < 2.5) and not up
-		self.target = if self.atHair then nil else target
+		if not up and not (target and distance < 2.5) then
+			for _, waker in self.body.def.wakers do
+				if (root.Position - self.body.bones[waker.bone] * waker.at).Magnitude < Config.hair.reach then
+					self.waker = waker
+				end
+			end
+		end
+		self.target = if self.waker then nil else target
 		self.atPad = not target and (root.Position - pad).Magnitude < 11
 	end
 
@@ -247,23 +263,27 @@ function Interact.update(self: Interact, up: boolean, asleepFor: number, pad: Ve
 		end
 	end
 
-	local beat = Beat.untilNext(period, now, 1)
-	local half = Beat.untilNext(period, now, 2)
-	local halfHot = Beat.heaveHit(period, now)
+	local closeness = 1 - math.min(Beat.untilNext(period, now, 2) / (period / 2), 1)
+	local onBeat = Beat.heaveHit(period, now)
 	local lit = self.target
 	self.glow.Enabled = lit ~= nil
 	self.glow.Adornee = if lit then lit.part else nil
+	self.glow.OutlineColor = if lit and lit.locked then Look.CORAL else WHITE
+	self.glow.FillColor = self.glow.OutlineColor
 	self.loot.target = if lit then lit.id else nil
 	if prying then
-		local closeness = 1 - math.min(beat / period, 1)
 		self.loot.pryGlow = closeness ^ 3
-		local hot = Beat.pryGrade(period, now) ~= "bad"
+		local hot = Beat.pryGrade(period, now, window(prying)) ~= "bad"
 		Hud.action(Hud.use, if hot then "LET GO!" else "Hold...", useKey, closeness, hot, if hot then "LET GO!" else "Hold")
 		Hud.target(prying.part, if hot then "NOW!" else useKey, closeness, hot, progress(prying))
 		Fx.shake(0.1 + 0.26 * self.loot.pryGlow)
+	elseif lit and lit.locked then
+		local need = "Level " .. lit.def.level
+		Hud.action(Hud.use, "Needs level " .. lit.def.level, useKey, nil, nil, need)
+		Hud.target(lit.part, "LV " .. lit.def.level, nil, false, nil, true)
 	elseif lit then
-		local locked = lit.def.awakeOnly and not up
-		local verb = if locked then "Only while it's awake" elseif lit.state == "Stuck" then "Hold to pry" elseif lit.state == "Carried" then "Help carry" else "Pick up"
+		local sleeping = lit.def.awakeOnly and not up
+		local verb = if sleeping then "Only while it's awake" elseif lit.state == "Stuck" then "Hold to pry" elseif lit.state == "Carried" then "Help carry" else "Pick up"
 		Hud.action(Hud.use, verb, useKey, nil, nil, if lit.state == "Stuck" then "Pry" elseif lit.state == "Carried" then "Help" else "Take")
 		Hud.target(lit.part, useKey, nil, false, progress(lit))
 	else
@@ -277,15 +297,17 @@ function Interact.update(self: Interact, up: boolean, asleepFor: number, pad: Ve
 		end
 	end
 
-	if held and held.def.weight >= 2 then
-		Hud.action(Hud.heave, "HEAVE!", heaveKey, 1 - half / (period / 2), halfHot)
-	elseif self.atHair then
+	local waker = self.waker
+	if held and held.weight >= 2 then
+		Hud.action(Hud.heave, "HEAVE!", heaveKey, closeness, onBeat)
+	elseif waker then
 		if asleepFor < Config.hair.lockedFor then
-			Hud.action(Hud.heave, string.format("Nose hair in %ds", math.ceil(Config.hair.lockedFor - asleepFor)), heaveKey, nil, nil, "Wait")
+			Hud.action(Hud.heave, string.format("Too deep asleep: %ds", math.ceil(Config.hair.lockedFor - asleepFor)), heaveKey, nil, nil, "Wait")
 		else
 			local needs = ReplicatedStorage:GetAttribute("HairNeeds") :: number? or 1
-			local verb = string.format("WAKE IT! %d%%", ReplicatedStorage:GetAttribute("Hair") :: number? or 0)
-			Hud.action(Hud.heave, if needs > 1 then verb .. string.format(" (%d together)", needs) else verb, heaveKey, 1 - half / (period / 2), halfHot, "Pull!")
+			local done = ReplicatedStorage:GetAttribute("Hair") :: number? or 0
+			local verb = if done > 0 then string.format("WAKE IT! %d%%", done) else waker.name .. "!"
+			Hud.action(Hud.heave, if needs > 1 then verb .. string.format(" (%d together)", needs) else verb, heaveKey, closeness, onBeat, "Tickle")
 		end
 	else
 		Hud.action(Hud.heave, nil, heaveKey)

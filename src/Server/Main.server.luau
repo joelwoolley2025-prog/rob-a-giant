@@ -15,11 +15,13 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Island = require(ReplicatedStorage.Shared.Island)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Bodies = require(script.Parent.Bodies)
+local BoostService = require(script.Parent.BoostService)
 local HairService = require(script.Parent.HairService)
 local LootService = require(script.Parent.LootService)
 local PlayerState = require(script.Parent.PlayerState)
 local RiderRelay = require(script.Parent.RiderRelay)
 local SleepService = require(script.Parent.SleepService)
+local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 
 Bodies.start()
 SleepService.start(Mossback)
@@ -27,11 +29,12 @@ RiderRelay.start()
 PlayerState.start()
 LootService.start(Island.BANK, Island.BANK_RADIUS)
 HairService.start()
+BoostService.start()
 
 Net.event("Knocked").OnServerEvent:Connect(function(player: Player)
 	if PlayerState.allow(player, "knocked", 1) then
-		LootService.release(player)
-		SleepService.addNoise(Config.noise.crash * PlayerState.loudness(player))
+		LootService.knocked(player)
+		SleepService.addNoise(Config.noise.crash * Upgrades.loudness(player))
 	end
 end)
 

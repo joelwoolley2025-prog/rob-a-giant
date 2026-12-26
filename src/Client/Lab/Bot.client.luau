@@ -34,8 +34,9 @@ local mover, loot, interact = game_.mover, game_.loot, game_.interact
 local me = Players.LocalPlayer
 local plan = workspace:GetAttribute("LabBot") :: string -- "solo" takes different loot, "crew" shares one piece
 local random = Random.new(me.UserId)
-local counts = { pry = 0, bank = 0, helped = 0, heave = 0, worstGap = 0, frames = 0, downs = 0, gapNotes = {} :: { string } }
+local counts = { pry = 0, bank = 0, helped = 0, heave = 0, worstGap = 0, frames = 0, downs = 0, stuck = 0, bites = 0, chased = 0, closest = 999, gapNotes = {} :: { string } }
 local began = os.clock()
+local wasDown = false
 
 Net.event("Effect").OnClientEvent:Connect(function(kind: string, data: any)
 	if kind == "bank" and table.find(data.who, me.UserId) then
@@ -45,11 +46,28 @@ Net.event("Effect").OnClientEvent:Connect(function(kind: string, data: any)
 	end
 end)
 
+-- How often the fleas gave chase, how near they came, and how often they won.
+local Fleas = require(ReplicatedStorage.Client.Fleas)
+local running = false
+local down = mover.onDown
+mover.onDown = function(why: string)
+	counts.bites += if why == "flea" then 1 else 0
+	down(why)
+end
+RunService.PostSimulation:Connect(function()
+	if Fleas.chasing() ~= running then
+		running = not running
+		counts.chased += if running then 1 else 0
+	end
+	counts.closest = math.min(counts.closest, Fleas.gap)
+end)
+
 -- PreAnimation comes straight after drawing, so this compares what was actually on screen.
 RunService.PreAnimation:Connect(function()
 	counts.frames += 1
-	if mover.mode == "Down" then
-		counts.downs += 1
+	if (mover.mode == "Down") ~= wasDown then
+		wasDown = not wasDown
+		counts.downs += if wasDown then 1 else 0
 	end
 	-- Loot must sit where its lead's hands are, on every screen.
 	for _, view in loot.views do
@@ -113,17 +131,34 @@ end
 local function drive(to: Vector3, seconds: number, done: () -> boolean)
 	local stop = os.clock() + seconds
 	local lastJump = 0
+	local stuckAt, stuckFor = Vector3.zero, os.clock()
 	while os.clock() < stop and not done() do
 		local root, humanoid = mover.root, mover.humanoid
 		if root and humanoid then
-			local away = (to - root.Position) * Vector3.new(1, 0, 1)
+			local at = root.Position
+			-- The boots stand between the giant and the camp. Walk round them.
+			local behind = at.Y < 26 and at.Z > -168 and math.abs(at.X) < 78
+			local goal = if behind then Vector3.new(if at.X < 0 then -88 else 88, 0, math.min(at.Z, -120)) else to
+			local away = (goal - at) * Vector3.new(1, 0, 1)
+			if away.Magnitude > 2 then
+				-- Look where it is going: on a wall, forward means up.
+				workspace.CurrentCamera.CFrame = CFrame.lookAt(root.Position - away.Unit * 16 + Vector3.new(0, 7, 0), root.Position)
+			end
 			humanoid:Move(if away.Magnitude > 2 then away.Unit else Vector3.zero, false)
+			-- It can only walk straight, so lift it over whatever a person would jump or climb.
+			if (root.Position - stuckAt).Magnitude > 3 then
+				stuckAt, stuckFor = root.Position, os.clock()
+			elseif os.clock() - stuckFor > 1.2 and mover.mode ~= "Down" then
+				counts.stuck += 1
+				stuckFor = os.clock()
+				mover:place(root.CFrame + Vector3.new(0, 14, 0))
+			end
 			if os.clock() - lastJump > 0.3 then
 				lastJump = os.clock()
 				mover:jump()
 			end
 			local held = loot:mine()
-			if held and held.def.weight >= 2 and Beat.heaveHit(4.8, workspace:GetServerTimeNow()) then
+			if held and held.weight >= 2 and Beat.heaveHit(4.8, workspace:GetServerTimeNow()) then
 				interact:pull()
 				task.wait(0.35)
 			end
@@ -143,7 +178,7 @@ task.spawn(function()
 		if plan == "crew" then
 			-- Everyone goes for the same heavy piece.
 			for _, view in loot.views do
-				if view.def.weight >= 2 and not view.def.awakeOnly and view.state == "Carried" and #view.carriers < 4 then
+				if view.weight >= 2 and not view.def.awakeOnly and view.state == "Carried" and #view.carriers < 4 then
 					wanted = view
 					break
 				end
@@ -152,8 +187,8 @@ task.spawn(function()
 		if not wanted then
 			local list = {}
 			for _, view in loot.views do
-				if (view.state == "Stuck" or view.state == "Loose") and not (view.def.awakeOnly and not interact.up)
-					and (plan ~= "crew" or view.def.weight >= 2) then
+				if (view.state == "Stuck" or view.state == "Loose") and not view.locked and not (view.def.awakeOnly and not interact.up)
+					and (plan ~= "crew" or view.weight >= 2) then
 					table.insert(list, view)
 				end
 			end
@@ -180,12 +215,12 @@ task.spawn(function()
 					mover:place(CFrame.new(wanted.shown.Position + wanted.shown.UpVector * 3 + Vector3.new(0, 1, 0)))
 				end
 			end)
-			untilBeat(1)
+			untilBeat(2)
 			interact:stopPry(true)
 			hold:Disconnect()
 			task.wait(0.5)
 		end
-		if not loot:mine() and (wanted.state == "Loose" or (wanted.state == "Carried" and wanted.def.weight >= 2)) then
+		if not loot:mine() and (wanted.state == "Loose" or (wanted.state == "Carried" and wanted.weight >= 2)) then
 			local lead = wanted.shown.Position
 			mover:place(CFrame.new(lead + Vector3.new(3, 0, 3)))
 			Net.event("Grab"):FireServer(wanted.id)
@@ -204,7 +239,7 @@ end)
 
 Net.event("LabPlace").OnClientEvent:Connect(function()
 	Net.event("LabReport"):FireServer({
-		name = me.Name, coins = me:GetAttribute("Coins"), counts = counts, errors = errors, flight = flight, capped = mover.capped,
+		name = me.Name, coins = me:GetAttribute("Coins"), level = me:GetAttribute("Level"), xp = me:GetAttribute("XP"), counts = counts, errors = errors, flight = flight, capped = mover.capped,
 		fps = counts.frames / (os.clock() - began),
 	})
 end)

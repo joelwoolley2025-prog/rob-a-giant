@@ -17,6 +17,7 @@ export type Rider = typeof(setmetatable({} :: {
 	body: GiantBody.GiantBody,
 	params: RaycastParams,
 	bone: string?,
+	part: BasePart?, -- the very piece underfoot
 	last: CFrame,
 	carry: Vector3,
 	prepared: Humanoid?,
@@ -26,12 +27,15 @@ function Rider.new(body: GiantBody.GiantBody): Rider
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	return setmetatable({
-		body = body, params = params, bone = nil, last = CFrame.identity, carry = Vector3.zero, prepared = nil,
+		body = body, params = params, bone = nil, part = nil, last = CFrame.identity, carry = Vector3.zero, prepared = nil,
 	}, Rider)
 end
 
 function Rider.attach(self: Rider, bone: string?)
 	self.bone = bone
+	if not bone then
+		self.part = nil
+	end
 	if bone then
 		self.last = self.body.bones[bone]
 	end
@@ -77,6 +81,7 @@ function Rider.step(self: Rider, dt: number)
 	local reach = feet + (if grounded then GROUND_REACH else AIR_REACH)
 	local hit = workspace:Raycast(root.Position, Vector3.new(0, -reach, 0), self.params)
 	local under = hit and self.body.boneOf[hit.Instance]
+	self.part = if hit and under then hit.Instance :: BasePart else nil
 
 	if under then
 		if under ~= self.bone then

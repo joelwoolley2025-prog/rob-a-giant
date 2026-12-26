@@ -72,6 +72,25 @@ function Kit.text(parent: Instance?, text: string, size: number, color: Color3?,
 	return label
 end
 
+-- Shrinks lettering to fit its box, up to `size`.
+function Kit.fit(label: TextLabel, size: number): TextLabel
+	label.TextScaled = true
+	local limit = Instance.new("UITextSizeConstraint")
+	limit.MaxTextSize = size
+	limit.Parent = label
+	return label
+end
+
+-- Makes a flat card look moulded: light catches the top edge and the bottom falls into shade.
+function Kit.sheen(card: GuiObject, radius: number)
+	local top = Kit.frame(card, { Name = "Sheen", Position = UDim2.fromOffset(5, 4), Size = UDim2.new(1, -10, 0, 6), BackgroundColor3 = WHITE, BackgroundTransparency = 0.6, ZIndex = card.ZIndex })
+	Kit.round(top, 1)
+	local foot = Kit.frame(card, { Name = "Foot", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.fromScale(1, 0.5), BackgroundColor3 = WHITE, ZIndex = card.ZIndex })
+	Kit.round(foot, radius)
+	local fall = Kit.gradient(foot, BLACK, BLACK)
+	fall.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.55, 0.95), NumberSequenceKeypoint.new(1, 0.62) })
+end
+
 export type Button = { root: TextButton, face: Frame, label: TextLabel, scale: UIScale, paint: (Color3) -> () }
 
 -- A button with a glossy face sitting on a darker lip. It dips when pressed and swells under the mouse.
@@ -198,10 +217,18 @@ local current: Window? = nil
 function Kit.window(parent: Instance, title: string, size: Vector2, top: Color3, bottom: Color3): Window
 	local root = Kit.frame(parent, {
 		Name = title, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(size.X, size.Y),
-		BackgroundColor3 = Color3.fromRGB(30, 25, 52), Visible = false, ZIndex = 20, Active = true,
+		BackgroundTransparency = 1, Visible = false, ZIndex = 20, Active = true,
 	})
-	Kit.round(root, 22)
-	Kit.outline(root, 5)
+	-- The world dims behind an open window, and the window casts a soft shadow, so it clearly floats in front.
+	Kit.frame(root, { Name = "Dim", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(5000, 5000), BackgroundColor3 = Color3.fromRGB(16, 8, 40), BackgroundTransparency = 0.55, ZIndex = -4 })
+	for step = 1, 3 do
+		local shade = Kit.frame(root, { Name = "Shade", Position = UDim2.fromOffset(-step * 5, 8 + step * 3), Size = UDim2.new(1, step * 10, 1, step * 5), BackgroundColor3 = BLACK, BackgroundTransparency = 0.8, ZIndex = -3 })
+		Kit.round(shade, 26 + step * 4)
+	end
+	local back = Kit.frame(root, { Name = "Back", Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, ZIndex = -2 })
+	Kit.round(back, 22)
+	Kit.outline(back, 5)
+	Kit.gradient(back, Color3.fromRGB(58, 44, 104), Color3.fromRGB(26, 20, 52))
 	local scale = Instance.new("UIScale")
 	scale.Parent = root
 

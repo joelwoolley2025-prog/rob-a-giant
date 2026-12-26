@@ -1,10 +1,11 @@
 --!strict
--- The player's comfort settings. Kept for the session; saving arrives in M4.
+-- The player's comfort settings. Kept for the session.
 
 local Options = {}
 
 Options.music = 0.7
 Options.effects = 1
+Options.snore = 0.8 -- on top of `effects`
 Options.shake = true
 Options.flashes = true
 

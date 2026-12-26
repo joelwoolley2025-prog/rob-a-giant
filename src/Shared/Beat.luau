@@ -1,6 +1,7 @@
 --!strict
--- The snore is the game's clock. Clients judge their own timing on the shared server clock and send the moment
--- they acted, so a slow connection never makes a good press count as a bad one.
+-- The snore is the game's clock: a breath in, a breath out, and a beat at the top and bottom of each.
+-- Clients judge their own timing on the shared server clock and send the moment they acted, so a slow connection never
+-- makes a good press count as a bad one.
 
 local Config = require(script.Parent.Config)
 
@@ -21,10 +22,11 @@ function Beat.untilNext(period: number, t: number, split: number): number
 	return length - (t - PEAK * period) % length
 end
 
-function Beat.pryGrade(period: number, t: number): "perfect" | "good" | "bad"
-	local _, off = Beat.nearest(period, t, 1)
+-- `window` stretches or shrinks the timing: rarer loot is stricter, Nimble Fingers are kinder.
+function Beat.pryGrade(period: number, t: number, window: number): "perfect" | "good" | "bad"
+	local _, off = Beat.nearest(period, t, 2)
 	off = math.abs(off)
-	return if off <= Config.pry.perfect then "perfect" elseif off <= Config.pry.good then "good" else "bad"
+	return if off <= Config.pry.perfect * window then "perfect" elseif off <= Config.pry.good * window then "good" else "bad"
 end
 
 function Beat.heaveHit(period: number, t: number): (boolean, number)

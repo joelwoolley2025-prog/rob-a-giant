@@ -8,9 +8,10 @@ local Shapes = require(ReplicatedStorage.Shared.Shapes)
 
 local rgb = Color3.fromRGB
 local TILE = 20
-local GRASS_A, GRASS_B = rgb(104, 204, 58), rgb(78, 174, 48)
+local GRASS_A, GRASS_B = rgb(116, 214, 62), rgb(88, 188, 52)
+local BLADE_A, BLADE_B = rgb(142, 232, 78), rgb(74, 164, 52)
 local PATH_A, PATH_B = rgb(244, 202, 128), rgb(226, 176, 104)
-local SAND, WATER = rgb(255, 218, 140), rgb(30, 126, 214)
+local SAND, WATER = rgb(255, 218, 140), rgb(46, 160, 236)
 
 export type Mood = {
 	clock: number, ambient: Color3, outdoor: Color3, bright: number, exposure: number,
@@ -22,19 +23,25 @@ export type Mood = {
 -- Rich colour comes from saturation and contrast; depth from darker, violet shadows and thinner haze up close.
 local MOODS: { [string]: Mood } = {
 	Asleep = {
-		clock = 17.05, ambient = rgb(104, 84, 142), outdoor = rgb(118, 98, 162), bright = 2.9, exposure = 0.06,
-		haze = 1, density = 0.2, air = rgb(222, 176, 220), decay = rgb(122, 92, 176), glare = 0.25,
-		tint = rgb(255, 248, 238), saturation = 0.32, contrast = 0.16, bloom = 0.35,
+		clock = 16.35, ambient = rgb(134, 122, 158), outdoor = rgb(156, 146, 184), bright = 2.6, exposure = 0.06,
+		haze = 1.1, density = 0.21, air = rgb(206, 206, 246), decay = rgb(136, 112, 196), glare = 0.3,
+		tint = rgb(255, 251, 244), saturation = 0.2, contrast = 0.09, bloom = 0.32,
 	},
 	Stirring = {
-		clock = 17.2, ambient = rgb(102, 76, 138), outdoor = rgb(116, 88, 154), bright = 2.8, exposure = 0.03,
+		clock = 17.2, ambient = rgb(126, 102, 150), outdoor = rgb(144, 118, 170), bright = 2.6, exposure = 0.03,
 		haze = 1.6, density = 0.25, air = rgb(232, 140, 160), decay = rgb(130, 60, 130), glare = 0.4,
-		tint = rgb(255, 232, 226), saturation = 0.27, contrast = 0.2, bloom = 0.4,
+		tint = rgb(255, 236, 230), saturation = 0.18, contrast = 0.12, bloom = 0.32,
 	},
 	Awake = {
-		clock = 17.32, ambient = rgb(118, 80, 134), outdoor = rgb(134, 92, 146), bright = 3, exposure = 0.08,
+		clock = 17.32, ambient = rgb(142, 108, 148), outdoor = rgb(158, 124, 162), bright = 2.6, exposure = 0.06,
 		haze = 1.8, density = 0.24, air = rgb(255, 146, 118), decay = rgb(146, 62, 120), glare = 0.6,
-		tint = rgb(255, 238, 230), saturation = 0.24, contrast = 0.19, bloom = 0.45,
+		tint = rgb(255, 242, 236), saturation = 0.12, contrast = 0.11, bloom = 0.32,
+	},
+	-- Inside one of his dreams: candy colours, nothing sharp in the distance
+	Dream = {
+		clock = 16.6, ambient = rgb(196, 170, 220), outdoor = rgb(206, 184, 232), bright = 2.6, exposure = 0.24,
+		haze = 2, density = 0.24, air = rgb(255, 204, 240), decay = rgb(170, 160, 255), glare = 0.5,
+		tint = rgb(255, 246, 255), saturation = 0.2, contrast = 0.05, bloom = 0.35,
 	},
 }
 
@@ -45,6 +52,10 @@ local bloom: BloomEffect
 local air: Atmosphere
 local now: { [string]: any } = table.clone(MOODS.Asleep) :: any
 local flash = 0
+local surf: { { part: BasePart, phase: number } } = {}
+local waves: { { part: BasePart, angle: number, far: number, phase: number, wide: number } } = {}
+local drifting: { { part: BasePart, at: Vector3, reach: number, turn: number, speed: number } } = {}
+local flyers: { { wings: { BasePart }, middle: Vector3, reach: number, high: number, speed: number, phase: number, size: number } } = {}
 local gasp = 0
 
 local function find(class: string): any
@@ -101,6 +112,22 @@ local function ground(folder: Folder)
 		local disc = Shapes.decor(Shapes.rod(Vector3.new(1, wide, wide), CFrame.new(middle - Vector3.new(0, (ring[2] :: number) + 0.5, 0)) * flat, ring[3] :: Color3))
 		disc.Name = "Shore" .. index
 		disc.Parent = folder
+	end
+
+	-- Foam that rolls up the beach, one line behind the other
+	for index = 1, 3 do
+		local foam = Shapes.decor(Shapes.rod(Vector3.new(0.4, 1, 1), CFrame.new(middle) * flat, rgb(232, 250, 255)))
+		foam.Name = "Foam"
+		foam.Parent = folder
+		table.insert(surf, { part = foam, phase = index / 3 })
+	end
+	-- Wavelets out at sea: little white smiles that swell, drift in and sink again
+	local random = Random.new(9)
+	for index = 1, 64 do
+		local angle, far = index / 64 * math.pi * 2 + random:NextNumber(-0.1, 0.1), Island.RADIUS + random:NextNumber(40, 430)
+		local wave = Shapes.decor(Shapes.blob(Vector3.new(16, 0.5, 2.6), CFrame.new(middle), rgb(206, 240, 255)))
+		wave.Parent = folder
+		table.insert(waves, { part = wave, angle = angle, far = far, phase = random:NextNumber(0, 1), wide = random:NextNumber(14, 34) })
 	end
 
 	-- Chunky two-tone lawn, with a sandy path from the camp to the giant's hand and boots.
@@ -166,6 +193,76 @@ local function scenery(folder: Folder)
 			put(Shapes.blob(Vector3.one * size * 0.45, CFrame.new(at + Vector3.new(0, 2.3, 0)), rgb(255, 240, 180)))
 		end
 	end
+	-- Grass you could lose a shoe in. Three blades to a clump, leaning every which way.
+	for index = 1, 230 do
+		local angle, far = random:NextNumber(0, 6.28), Island.RADIUS * math.sqrt(random:NextNumber(0.02, 0.94))
+		local at = Island.CENTRE + Vector3.new(math.cos(angle) * far, 0, math.sin(angle) * far)
+		if math.abs(at.X) < 27 and at.Z < -128 or at.Z < -150 and math.abs(at.X) < 60 then
+			continue
+		end
+		local color = if index % 2 == 0 then BLADE_A else BLADE_B
+		for blade = 0, 2 do
+			local tall = random:NextNumber(1.8, 3.6)
+			local turn = CFrame.new(at) * CFrame.Angles(0, blade * 2.1 + angle, 0) * CFrame.Angles(math.rad(random:NextNumber(8, 24)), 0, 0)
+			put(Shapes.wedge(Vector3.new(0.35, tall, 0.9), turn * CFrame.new(0, tall / 2 - 0.1, 0.3), color))
+		end
+	end
+	-- Stepping stones from the camp to the giant
+	for index = 0, 11 do
+		local wide = random:NextNumber(5, 7.4)
+		local at = Vector3.new(math.sin(index * 1.3) * 5, 0.02, -184 + index * 4.6)
+		put(Shapes.rod(Vector3.new(0.5, wide, wide * 0.86), CFrame.new(at) * CFrame.Angles(0, index, 0) * CFrame.Angles(0, 0, math.rad(90)), rgb(238, 222, 190)))
+	end
+	-- Fat clouds hanging round his shoulders, so you can feel how tall he is. They drift.
+	for index = 1, 15 do
+		local angle = index / 15 * math.pi * 2 + random:NextNumber(-0.15, 0.15)
+		local reach, high = random:NextNumber(300, 520), random:NextNumber(150, 290)
+		local wide = random:NextNumber(46, 92)
+		local at = Vector3.new(0, high, 0)
+		for lump = 0, 3 do
+			local size = wide * (1 - math.abs(lump - 1.4) * 0.26)
+			local part = Shapes.blob(Vector3.new(size, size * 0.5, size * 0.72), CFrame.new(at), if lump % 2 == 0 then rgb(255, 250, 255) else rgb(255, 226, 238))
+			put(part)
+			part.Transparency = 0.08
+			table.insert(drifting, { part = part, at = at + Vector3.new((lump - 1.5) * wide * 0.5, math.sin(lump * 2) * wide * 0.08, 0), reach = reach, turn = angle, speed = random:NextNumber(0.004, 0.009) })
+		end
+	end
+	-- Birds round his crown, butterflies in the meadow
+	local function flyer(color: Color3, size: number, middle: Vector3, reach: number, high: number, speed: number)
+		local wings = {}
+		for _ = 1, 2 do
+			local wing = Shapes.wedge(Vector3.new(0.12, 1.5, 1) * size, CFrame.new(middle), color)
+			put(wing)
+			table.insert(wings, wing)
+		end
+		table.insert(flyers, { wings = wings, middle = middle, reach = reach, high = high, speed = speed, phase = random:NextNumber(0, 6.28), size = size })
+	end
+	for index = 1, 9 do
+		flyer(rgb(255, 252, 246), 3.4, Vector3.new(0, 236 + index * 7, 0), 70 + index * 11, 6, 0.32 - index * 0.012)
+	end
+	for index = 1, 16 do
+		local angle, far = random:NextNumber(0, 6.28), Island.RADIUS * math.sqrt(random:NextNumber(0.2, 0.8))
+		flyer(petals[index % #petals + 1], 0.95, Island.CENTRE + Vector3.new(math.cos(angle) * far, 5, math.sin(angle) * far), 7, 2.4, 0.9)
+	end
+	-- Petals on the wind by day, fireflies low in the grass
+	local function drift(name: string, high: number, tall: number, texture: string, size: number, color: ColorSequence, rate: number, life: NumberRange, push: Vector3, light: number, wide: number?)
+		local box = Shapes.sharp(Vector3.new(wide or 380, tall, wide or 380), CFrame.new(Island.CENTRE + Vector3.new(0, high, 0)), rgb(255, 255, 255))
+		box.Name = name
+		put(box)
+		box.Transparency = 1
+		local air_ = Instance.new("ParticleEmitter")
+		air_.Texture, air_.Color, air_.LightEmission, air_.LightInfluence = texture, color, light, 1 - light
+		air_.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.2, size), NumberSequenceKeypoint.new(0.8, size), NumberSequenceKeypoint.new(1, 0) })
+		air_.Rate, air_.Lifetime, air_.Speed = rate, life, NumberRange.new(0.5, 2)
+		air_.Acceleration, air_.SpreadAngle = push, Vector2.new(180, 180)
+		air_.RotSpeed, air_.Rotation = NumberRange.new(-120, 120), NumberRange.new(0, 360)
+		air_.Shape = Enum.ParticleEmitterShape.Box
+		air_.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+		air_.Parent = box
+	end
+	drift("Petals", 60, 90, "rbxasset://textures/particles/SquareParticle.png", 0.75, ColorSequence.new(rgb(255, 176, 214), rgb(255, 226, 240)), 34, NumberRange.new(7, 12), Vector3.new(0.9, -0.9, 0.4), 0.15)
+	drift("Glitter", -2, 1, "rbxasset://textures/sparkle.png", 5, ColorSequence.new(rgb(255, 255, 255)), 30, NumberRange.new(0.6, 1.3), Vector3.zero, 1, 1100)
+	drift("Fireflies", 7, 12, "rbxasset://textures/particles/sparkles_main.dds", 0.9, ColorSequence.new(rgb(255, 244, 150), rgb(190, 255, 130)), 26, NumberRange.new(3, 6), Vector3.new(0, 0.25, 0), 1)
 	-- Other giants, asleep on the horizon: hills with shoulders, so the world feels bigger than this island.
 	for index, spot in { Vector3.new(-620, 0, 520), Vector3.new(700, 0, 420), Vector3.new(120, 0, 900), Vector3.new(-820, 0, -260), Vector3.new(860, 0, -420) } do
 		local size = 150 + index * 22
@@ -197,20 +294,21 @@ function World.start()
 	folder.Parent = workspace
 
 	Lighting.GlobalShadows = true
-	Lighting.EnvironmentDiffuseScale = 0.4
-	Lighting.EnvironmentSpecularScale = 0.4
+	Lighting.EnvironmentDiffuseScale = 0.55
+	Lighting.EnvironmentSpecularScale = 0.35
+	Lighting.ShadowSoftness = 0.25
 	Lighting.GeographicLatitude = -38
 	colour, bloom, air = find("ColorCorrectionEffect"), find("BloomEffect"), find("Atmosphere")
 	bloom.Threshold, bloom.Size = 1.6, 30
-	for _, class in { "DepthOfFieldEffect", "SunRaysEffect" } do
-		local effect = Lighting:FindFirstChildOfClass(class) :: any
-		if effect then
-			effect.Enabled = class == "SunRaysEffect" -- depth of field blurs the very thing you climb towards
-			if class == "SunRaysEffect" then
-				effect.Intensity, effect.Spread = 0.06, 0.7
-			end
-		end
-	end
+	local rays = find("SunRaysEffect") :: SunRaysEffect
+	rays.Enabled, rays.Intensity, rays.Spread = true, 0.09, 0.8
+	-- Only the horizon goes soft: everything on the island stays sharp, or it blurs the very thing you climb towards.
+	local lens = find("DepthOfFieldEffect") :: DepthOfFieldEffect
+	lens.Enabled, lens.NearIntensity, lens.FarIntensity = true, 0, 0.22
+	lens.FocusDistance, lens.InFocusRadius = 120, 420
+	local sky = find("Sky") :: Sky
+	sky.StarCount, sky.SunAngularSize, sky.MoonAngularSize = 4000, 15, 13
+	sky.CelestialBodiesShown = true
 	local clouds = Instance.new("Clouds")
 	clouds.Cover, clouds.Density, clouds.Color = 0.56, 0.5, rgb(255, 196, 214)
 	clouds.Parent = workspace.Terrain
@@ -227,7 +325,48 @@ function World.gasp()
 	gasp = 1
 end
 
+-- Everything in the scenery that moves by itself.
+local function stir()
+	local now_ = os.clock()
+	local parts, frames = {}, {}
+	for _, cloud in drifting do
+		local turn = CFrame.Angles(0, cloud.turn + now_ * cloud.speed, 0)
+		table.insert(parts, cloud.part)
+		table.insert(frames, turn * CFrame.new(0, 0, cloud.reach) * CFrame.new(cloud.at + Vector3.new(0, math.sin(now_ * 0.2 + cloud.turn) * 4, 0)))
+	end
+	for _, flyer in flyers do
+		local t = now_ * flyer.speed + flyer.phase
+		local at = flyer.middle + Vector3.new(math.cos(t) * flyer.reach, math.sin(t * 2.7) * flyer.high, math.sin(t * (if flyer.reach < 20 then 1.6 else 1)) * flyer.reach)
+		local frame = CFrame.lookAlong(at, Vector3.new(-math.sin(t), 0, math.cos(t)))
+		local flap = 1.05 + math.sin(now_ * (if flyer.size > 2 then 7 else 17) + flyer.phase) * 0.75
+		for index, wing in flyer.wings do
+			local side = if index == 1 then 1 else -1
+			table.insert(parts, wing)
+			table.insert(frames, frame * CFrame.Angles(0, 0, side * flap) * CFrame.new(0, flyer.size * 0.75, 0))
+		end
+	end
+	local shore = Island.CENTRE - Vector3.new(0, 2.3, 0)
+	for _, line in surf do
+		local s = (now_ * 0.11 + line.phase) % 1
+		local reach = (Island.RADIUS + 21 - 13 * s) * 2
+		line.part.Size = Vector3.new(0.4, reach, reach)
+		line.part.CFrame = CFrame.new(shore + Vector3.new(0, 0.5 * s - 0.25, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+		line.part.Transparency = 1 - 0.55 * math.sin(s * math.pi)
+	end
+	for _, wave in waves do
+		local s = (now_ * 0.09 + wave.phase) % 1
+		local swell = math.sin(s * math.pi)
+		local turn = CFrame.new(Island.CENTRE) * CFrame.Angles(0, wave.angle, 0)
+		wave.part.Size = Vector3.new(wave.wide * (0.4 + 0.6 * swell), 0.5, 2.6 * swell + 0.1)
+		wave.part.Transparency = 1 - 0.7 * swell
+		table.insert(parts, wave.part)
+		table.insert(frames, turn * CFrame.new(0, -2.95, wave.far - 26 * s))
+	end
+	workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
 function World.update(dt: number, phase: string)
+	stir()
 	if workspace:GetAttribute("LabLook") then
 		return -- somebody is trying out lighting by hand
 	end

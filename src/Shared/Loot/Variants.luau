@@ -18,6 +18,7 @@ local rgb = Color3.fromRGB
 local list: { Variant } = {
 	{ key = "Golden", name = "Golden", chance = 0.05, pay = 4, xp = 2, weight = 1, fleas = 0, color = rgb(255, 208, 64), tint = Vector3.new(1.9, 1.3, 0.35) },
 	{ key = "Dreaming", name = "Dreaming", chance = 0.05, pay = 2, xp = 2, weight = 0.5, fleas = -1, color = rgb(150, 226, 255), tint = Vector3.new(0.75, 1.1, 1.75) },
+	{ key = "Rainbow", name = "Rainbow", chance = 0.008, pay = 10, xp = 5, weight = 1, fleas = 1, color = rgb(255, 120, 214), tint = Vector3.new(1.7, 0.7, 1.5) },
 	{ key = "Cursed", name = "Cursed", chance = 0.05, pay = 3, xp = 3, weight = 1.25, fleas = 2, color = rgb(196, 84, 255), tint = Vector3.new(0.75, 0.3, 1.25) },
 }
 
@@ -32,8 +33,9 @@ function Variants.get(key: string?): Variant?
 	return if key then byKey[key] else nil
 end
 
-function Variants.roll(random: Random): string?
-	local at = random:NextNumber()
+-- `luck` multiplies every chance; some dreams are more generous than others.
+function Variants.roll(random: Random, luck: number?): string?
+	local at = random:NextNumber() / (luck or 1)
 	for _, variant in list do
 		at -= variant.chance
 		if at < 0 then

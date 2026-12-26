@@ -4,7 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local RELIABLE = { "PryStart", "PryEnd", "Grab", "Drop", "Heave", "Hair", "Buy", "TryBoost", "Knocked", "Effect", "LabPlace", "LabReport" }
+local RELIABLE = { "PryStart", "PryEnd", "Grab", "Drop", "Heave", "Hair", "Buy", "TryBoost", "Knocked", "Escaped", "Dodged", "DashStart", "DashCheck", "DashLeave", "Effect", "LabPlace", "LabReport" }
 local UNRELIABLE = { "RiderState", "LabSteer" }
 
 local folder: Folder

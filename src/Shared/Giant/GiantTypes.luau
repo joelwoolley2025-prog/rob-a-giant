@@ -72,6 +72,7 @@ export type GiantDef = {
 	restPoses: { string },
 	wake: { Key },
 	stomps: { number }, -- seconds into the wake when a foot lands
+	shakes: { number }, -- seconds into the wake when it shakes itself like a wet dog
 	wakers: { Waker }, -- ticklish places: anyone brave enough can wake it here, on the beat
 	spawnAt: { bone: string, at: Vector3 },
 	snorePeriod: number,

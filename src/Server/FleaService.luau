@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Boosts = require(Shared.Boosts)
 local Config = require(Shared.Config)
+local Dreams = require(Shared.Dreams)
 local Levels = require(Shared.Levels)
 local LootDefs = require(Shared.Loot.LootDefs)
 local Look = require(Shared.Look)
@@ -26,7 +27,7 @@ local swarms: { [string]: Swarm } = {} -- by loot id
 -- How many live under a piece: none under ordinary things, more under the good stuff.
 local function living(def: LootDefs.LootDef, variant: string?): number
 	local special = Variants.get(variant)
-	return math.clamp(Look.RARITY[def.rarity].order - 1 + (if special then special.fleas else 0), 0, MOST)
+	return math.clamp(Look.RARITY[def.rarity].order - 1 + (if special then special.fleas else 0) + Dreams.now().fleas, 0, MOST)
 end
 
 function FleaService.wake(id: string, def: LootDefs.LootDef, variant: string?, at: Vector3, thief: Player)
@@ -41,7 +42,7 @@ function FleaService.wake(id: string, def: LootDefs.LootDef, variant: string?, a
 	node:SetAttribute("Count", count)
 	node:SetAttribute("From", at)
 	node:SetAttribute("Born", workspace:GetServerTimeNow())
-	node:SetAttribute("Speed", zone.flea)
+	node:SetAttribute("Speed", zone.flea * Config.flea.pace)
 	node:SetAttribute("Target", thief.UserId)
 	swarms[id] = { node = node, ends = os.clock() + Config.flea.wakes + Config.flea.lasts }
 	node.Parent = folder

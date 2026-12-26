@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
+local Dreams = require(ReplicatedStorage.Shared.Dreams)
 local GiantCycle = require(ReplicatedStorage.Shared.Giant.GiantCycle)
 local GiantPose = require(ReplicatedStorage.Shared.Giant.GiantPose)
 local GiantTypes = require(ReplicatedStorage.Shared.Giant.GiantTypes)
@@ -86,7 +87,7 @@ function SleepService.addNoise(amount: number)
 		return
 	end
 	local crowd = 0.6 + 0.4 * math.max(1, #Players:GetPlayers())
-	noise = math.clamp(noise + amount / crowd, 0, 100)
+	noise = math.clamp(noise + amount * Dreams.now().noise / crowd, 0, 100)
 end
 
 function SleepService.wake(reason: string)

@@ -5,7 +5,7 @@ local Options = {}
 
 Options.music = 0.7
 Options.effects = 1
-Options.snore = 0.8 -- on top of `effects`
+Options.snore = 0.6 -- on top of `effects`
 Options.shake = true
 Options.flashes = true
 

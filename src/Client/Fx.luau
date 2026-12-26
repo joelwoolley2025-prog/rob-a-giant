@@ -124,7 +124,7 @@ end
 local velvet = Instance.new("AudioFilter")
 velvet.Name = "Velvet"
 velvet.FilterType = Enum.AudioFilterType.Lowpass24dB
-velvet.Frequency = 420
+velvet.Frequency = 300
 velvet.Parent = output
 wire(velvet, effectsBus)
 local snoreBus = bus("Snore", velvet)
@@ -136,7 +136,7 @@ for _, player in purrs do
 	player.Volume = 0
 end
 sigh.AutoLoad = true
-local PURR, SIGH = 0.3, 0.16
+local PURR, SIGH = 0.085, 0.045 -- a murmur under the music, not a noise of its own
 
 local function swell(player: AudioPlayer, volume: number, seconds: number)
 	TweenService:Create(player, TweenInfo.new(seconds, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { Volume = volume }):Play()
@@ -160,13 +160,21 @@ function Fx.exhale(loudness: number)
 end
 
 -- Music -----------------------------------------------------------------------------------------------------------------
-local calm = voice("rbxassetid://1842374008", musicBus)
+-- Bouncy ukulele, whistling and handclaps: as cheerful as robbing somebody can be. They take turns, so no tune wears out.
+local TUNES = {
+	"rbxassetid://9039987814", -- All Good Things
+	"rbxassetid://9039987815", -- Feeling Fresh
+	"rbxassetid://9039987953", -- The Right Stuff
+}
+local CALM = 0.55
+local tune = 1
+local calm = voice(TUNES[tune], musicBus)
 local drums = voice("rbxassetid://9043602056", musicBus)
 local muffle = Instance.new("AudioFilter")
 muffle.FilterType = Enum.AudioFilterType.Lowpass24dB
 muffle.Frequency = 22000
 for _, track in { calm, drums } do
-	track.Looping = true
+	track.Looping = track == drums
 	track.AutoLoad = true
 	track.Volume = 0
 end
@@ -174,6 +182,14 @@ calm:FindFirstChildOfClass("Wire"):Destroy()
 muffle.Parent = musicBus
 wire(calm, muffle)
 wire(muffle, musicBus)
+
+-- The next tune starts as the last one ends.
+calm.Ended:Connect(function()
+	tune = tune % #TUNES + 1
+	calm.Asset = TUNES[tune]
+	calm.TimePosition = 0
+	calm:Play()
+end)
 
 local mood = ""
 local function fade(track: AudioPlayer, volume: number, seconds: number)
@@ -200,7 +216,7 @@ function Fx.music(phase: string, hush: boolean)
 		if not calm.IsPlaying then
 			calm:Play()
 		end
-		fade(calm, if want == "Stirring" then 0.32 else 0.42, if before == "Awake" then 4 else 1.5)
+		fade(calm, if want == "Stirring" then CALM * 0.7 else CALM, if before == "Awake" then 4 else 1.5)
 		TweenService:Create(muffle, TweenInfo.new(1.2), { Frequency = if want == "Stirring" then 480 else 22000 }):Play()
 	end
 end

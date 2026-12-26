@@ -30,11 +30,27 @@ while not _G.RobAGiant do
 	task.wait()
 end
 local game_ = _G.RobAGiant
-local mover, loot, interact = game_.mover, game_.loot, game_.interact
+local mover, loot, interact, grab = game_.mover, game_.loot, game_.interact, game_.grab
 local me = Players.LocalPlayer
 local plan = workspace:GetAttribute("LabBot") :: string -- "solo" takes different loot, "crew" shares one piece
 local random = Random.new(me.UserId)
-local counts = { pry = 0, bank = 0, helped = 0, heave = 0, worstGap = 0, frames = 0, downs = 0, stuck = 0, bites = 0, chased = 0, closest = 999, gapNotes = {} :: { string } }
+-- Where the bot wants to walk, and whether to jump. Roblox's player scripts write the walking direction every frame, and
+-- the character reads it before PreSimulation, so it has to be written in between: in PreAnimation. Any later and the bot
+-- stands still.
+local wish: Vector3? = nil
+local hop = false
+RunService.PreAnimation:Connect(function()
+	local humanoid = mover.humanoid
+	if humanoid and wish then
+		humanoid:Move(wish, false)
+		if hop then
+			hop = false
+			humanoid.Jump = true
+		end
+	end
+end)
+
+local counts = { walked = 0, pry = 0, bank = 0, helped = 0, heave = 0, worstGap = 0, frames = 0, downs = 0, stuck = 0, grabbed = 0, escaped = 0, flicked = 0, boulders = 0, dash = {} :: { string }, dashNow = "", modes = {} :: { string }, bites = 0, chased = 0, closest = 999, gapNotes = {} :: { string } }
 local began = os.clock()
 local wasDown = false
 
@@ -52,6 +68,8 @@ local running = false
 local down = mover.onDown
 mover.onDown = function(why: string)
 	counts.bites += if why == "flea" then 1 else 0
+	counts.boulders += if why == "boulder" then 1 else 0
+	counts.flicked += if why == "flick" then 1 else 0
 	down(why)
 end
 RunService.PostSimulation:Connect(function()
@@ -65,6 +83,10 @@ end)
 -- PreAnimation comes straight after drawing, so this compares what was actually on screen.
 RunService.PreAnimation:Connect(function()
 	counts.frames += 1
+	local label = mover.mode
+	if #counts.modes < 40 and not string.find(counts.modes[#counts.modes] or "", label .. "$") then
+		table.insert(counts.modes, string.format("%.1f %s", os.clock() - began, label))
+	end
 	if (mover.mode == "Down") ~= wasDown then
 		wasDown = not wasDown
 		counts.downs += if wasDown then 1 else 0
@@ -149,11 +171,12 @@ local function drive(to: Vector3, seconds: number, done: () -> boolean)
 				-- Look where it is going: on a wall, forward means up.
 				workspace.CurrentCamera.CFrame = CFrame.lookAt(root.Position - away.Unit * 16 + Vector3.new(0, 7, 0), root.Position)
 			end
-			humanoid:Move(if away.Magnitude > 2 then away.Unit else Vector3.zero, false)
+			wish = if away.Magnitude > 2 then away.Unit else Vector3.zero
+			counts.walked += if humanoid.MoveDirection.Magnitude > 0.5 then 1 else 0
 			-- It can only walk straight, so lift it over whatever a person would jump or climb.
 			if (root.Position - stuckAt).Magnitude > 3 then
 				stuckAt, stuckFor = root.Position, os.clock()
-			elseif os.clock() - stuckFor > 1.2 and mover.mode ~= "Down" then
+			elseif os.clock() - stuckFor > 1.2 and mover.mode ~= "Down" and mover.mode ~= "Held" then
 				counts.stuck += 1
 				stuckFor = os.clock()
 				mover:place(root.CFrame + Vector3.new(0, 14, 0))
@@ -170,13 +193,125 @@ local function drive(to: Vector3, seconds: number, done: () -> boolean)
 		end
 		RunService.PreSimulation:Wait()
 	end
+	wish = nil
+end
+
+-- Caught in a fist: press on the squeeze, a little late now and then, like a person would.
+Net.event("Effect").OnClientEvent:Connect(function(kind: string)
+	if kind == "escaped" then
+		counts.escaped += 1
+	end
+end)
+task.spawn(function()
+	local was = false
+	while true do
+		task.wait()
+		if grab.held ~= was then
+			was = grab.held
+			counts.grabbed += if was then 1 else 0
+		end
+		if grab.held and plan ~= "limp" then
+			local _, hot = grab.ring()
+			if hot and random:NextNumber() < 0.8 then
+				interact:use()
+				task.wait(0.4)
+			end
+		end
+	end
+end)
+
+-- Runs the Dream Dash like a careful player: jumps near each edge, and waits for blinking clouds and sweepers.
+local function runDash(tier: number)
+	local Dash = require(ReplicatedStorage.Shared.Dash)
+	local Island = require(ReplicatedStorage.Shared.Island)
+	local course = Dash.course(tier, Dash.today())
+	local FLAT = Vector3.new(1, 0, 1)
+	local ended: any = nil
+	local listening = Net.event("Effect").OnClientEvent:Connect(function(kind: string, data: any)
+		if kind == "dashEnd" or kind == "dashOver" then
+			ended = data
+		end
+	end)
+	mover:place(CFrame.new(Island.PORTAL + Vector3.new(0, 4, 8)))
+	task.wait(1.2)
+	Net.event("DashStart"):FireServer(tier)
+	task.wait(2.5)
+	local on, furthest, falls = 1, 1, 0
+	local began_ = os.clock()
+	local fellAt: { string } = {}
+	while not ended and me:GetAttribute("Dashing") and os.clock() - began_ < 98 do
+		local root, humanoid = mover.root, mover.humanoid
+		local at = root.Position
+		for index, step in course.steps do
+			local gap = at - step.at
+			if math.abs(gap.X) < step.size.X / 2 + 0.8 and math.abs(gap.Z) < step.size.Z / 2 + 0.8 and gap.Y > 1 and gap.Y < 5 then
+				if index < on - 1 then
+					falls += 1
+					table.insert(fellAt, string.format("%d %s>%s", on, course.steps[on].kind, course.steps[math.min(on + 1, #course.steps)].kind))
+				end
+				on, furthest = index, math.max(furthest, index)
+			end
+		end
+		counts.dashNow = string.format("%s cloud %d of %d after %ds, falls: %s", course.name, furthest, #course.steps, os.clock() - began_, table.concat(fellAt, ", "))
+		local here, following = course.steps[on], course.steps[math.min(on + 1, #course.steps)]
+		local away = (following.at - at) * FLAT
+		local out = (at - here.at) * FLAT
+		local grounded = humanoid.FloorMaterial ~= Enum.Material.Air
+		local edge = math.max(math.abs(out.X), math.abs(out.Z)) / (here.size.X / 2)
+		local clock = workspace:GetServerTimeNow()
+		local safe = true
+		if following.kind == "blink" then
+			safe = Dash.solid(following, clock + 0.35) and Dash.solid(following, clock + 1)
+		end
+		if grounded and not safe and here.kind ~= "crumble" and here.kind ~= "blink" and edge > 0.4 then
+			away = Vector3.zero
+		end
+		wish = if away.Magnitude > 0.8 then away.Unit else Vector3.zero
+		local bar = false
+		if here.kind == "sweep" then
+			local spin = CFrame.new(here.at) * CFrame.Angles(0, Dash.sweep(here, clock + 0.12), 0)
+			bar = math.abs(spin:PointToObjectSpace(at).Z) < 5
+		end
+		if grounded and here.kind ~= "bounce" and away.Magnitude > 0.8 and ((edge > 0.74 and away:Dot(out) > 0) or bar) then
+			hop = true
+		end
+		if away.Magnitude > 1 then
+			workspace.CurrentCamera.CFrame = CFrame.lookAt(at - away.Unit * 20 + Vector3.new(0, 9, 0), at + Vector3.new(0, 1, 0))
+		end
+		RunService.PreSimulation:Wait()
+	end
+	listening:Disconnect()
+	wish = nil
+	table.insert(counts.dash, if ended and ended.time then string.format("%s: %s %.1fs, %d falls, %d coins", course.name, ended.medal, ended.time, falls, ended.coins)
+		else string.format("%s: did not finish, reached cloud %d of %d (%s), %d falls", course.name, furthest, #course.steps, course.steps[math.min(furthest + 1, #course.steps)].kind, falls))
+	task.wait(5)
 end
 
 task.spawn(function()
 	task.wait(6)
+	if plan == "dash" then
+		for _, tier in string.split(workspace:GetAttribute("LabTiers") :: string? or "1", ",") do
+			runDash(tonumber(tier) :: number)
+		end
+		return
+	elseif plan == "limp" then
+		-- Wait to be flicked and put back at camp, then go and stand on a shoulder until he shakes.
+		while counts.flicked == 0 do
+			task.wait(0.1)
+		end
+		task.wait(5)
+		local body = mover.body
+		for _ = 1, 12 do
+			if mover.mode == "Free" then
+				mover:place(CFrame.new(body.bones.Chest * Vector3.new(-56, 64, 0)))
+			end
+			task.wait(1)
+		end
+		return
+	end
 	while true do
 		task.wait(0.3)
-		if mover.mode == "Down" or not mover.root then
+		if mover.mode == "Down" or mover.mode == "Held" or not mover.root then
 			continue
 		end
 		local wanted: any = nil
@@ -208,7 +343,7 @@ task.spawn(function()
 		mover:place(CFrame.new(wanted.shown.Position + wanted.shown.UpVector * 4 + Vector3.new(0, 3, 0)))
 		task.wait(0.4)
 		local tries = 0
-		while wanted.state == "Stuck" and tries < 6 and not loot:mine() do
+		while wanted.state == "Stuck" and tries < 6 and not loot:mine() and mover.mode ~= "Held" do
 			tries += 1
 			mover:place(CFrame.new(wanted.shown.Position + wanted.shown.UpVector * 4 + Vector3.new(0, 2, 0)))
 			interact.target = wanted
@@ -216,7 +351,7 @@ task.spawn(function()
 			counts.pry += 1
 			-- Hold still beside it, wherever the giant moves it.
 			local hold = RunService.PreSimulation:Connect(function()
-				if mover.root and mover.mode ~= "Down" then
+				if mover.root and mover.mode ~= "Down" and mover.mode ~= "Held" then
 					mover:place(CFrame.new(wanted.shown.Position + wanted.shown.UpVector * 3 + Vector3.new(0, 1, 0)))
 				end
 			end)

@@ -2,6 +2,7 @@
 -- The GUI kit: fat white lettering with thick outlines, glossy buttons with a lip, windows with a bright header.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 local Fx = require(script.Parent.Fx)
 local Look = require(ReplicatedStorage.Shared.Look)
@@ -214,6 +215,13 @@ end
 
 -- A window: dark body, bright header with a diamond pattern, a big red X. Only one is open at a time.
 local current: Window? = nil
+
+-- Roblox's own player list sits in the top right corner, over everything, and would cover a window's X on a small screen.
+local function playerList(show: boolean)
+	pcall(function()
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, show)
+	end)
+end
 function Kit.window(parent: Instance, title: string, size: Vector2, top: Color3, bottom: Color3): Window
 	local root = Kit.frame(parent, {
 		Name = title, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(size.X, size.Y),
@@ -260,6 +268,7 @@ function Kit.window(parent: Instance, title: string, size: Vector2, top: Color3,
 				current.open(false)
 			end
 			current = window
+			playerList(false)
 			root.Visible = true
 			local full = roomFor(parent, size)
 			scale.Scale = full * 0.7
@@ -268,6 +277,7 @@ function Kit.window(parent: Instance, title: string, size: Vector2, top: Color3,
 		else
 			if current == window then
 				current = nil
+				playerList(true)
 			end
 			local out = TweenService:Create(scale, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.7 })
 			out.Completed:Once(function()

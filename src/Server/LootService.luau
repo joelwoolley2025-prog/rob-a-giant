@@ -8,15 +8,19 @@ local Shared = ReplicatedStorage.Shared
 local Beat = require(Shared.Beat)
 local Boosts = require(Shared.Boosts)
 local Config = require(Shared.Config)
+local Dreams = require(Shared.Dreams)
 local FleaService = require(script.Parent.FleaService)
 local GiantGeometry = require(Shared.Giant.GiantGeometry)
 local GiantPose = require(Shared.Giant.GiantPose)
 local Island = require(Shared.Island)
+local JobService = require(script.Parent.JobService)
 local Levels = require(Shared.Levels)
+local Look = require(Shared.Look)
 local LootDefs = require(Shared.Loot.LootDefs)
 local MossbackLoot = require(Shared.Giant.MossbackLoot)
 local Net = require(Shared.Net)
 local PlayerState = require(script.Parent.PlayerState)
+local RaceService = require(script.Parent.RaceService)
 local SleepService = require(script.Parent.SleepService)
 local Upgrades = require(Shared.Upgrades)
 local Variants = require(Shared.Loot.Variants)
@@ -192,6 +196,11 @@ local function release(player: Player)
 end
 LootService.release = release
 
+-- What this player has a hand on, if anything.
+function LootService.holding(player: Player): Loot?
+	return carrying[player]
+end
+
 -- Knocked flat: whatever was chasing this player has had its fun.
 function LootService.knocked(player: Player)
 	local loot = carrying[player]
@@ -267,11 +276,14 @@ local function onPryEnd(player: Player, pressedAt: any)
 		SleepService.addNoise(Config.noise.pry.good * Upgrades.loudness(player))
 		return
 	end
-	local grade = Beat.pryGrade(SleepService.giant().snorePeriod, at, loot.def.window * Boosts.ease(player))
+	local grade = Beat.pryGrade(SleepService.giant().snorePeriod, at, loot.def.window * Boosts.ease(player) * Dreams.now().window)
 	loot.pried = math.max(0, loot.pried + Config.pry.gain[grade])
 	SleepService.addNoise(Config.noise.pry[grade] * Upgrades.loudness(player))
 	local free = loot.pried >= loot.def.tough
 	effect("pry", { id = loot.id, who = player.UserId, grade = grade, free = free })
+	if grade == "perfect" then
+		JobService.report(player, "perfect", 1)
+	end
 	if free then
 		local from = worldFrame(loot).Position
 		local spot = loot.spot
@@ -311,6 +323,9 @@ local function heaved(loot: Loot, beat: number)
 	loot.node:SetAttribute("HeaveUntil", workspace:GetServerTimeNow() + Config.heave.lasts)
 	SleepService.addNoise(Config.noise.heave)
 	effect("heave", { id = loot.id, streak = loot.streak })
+	for _, player in humans(loot) do
+		JobService.report(player, "heave", 1)
+	end
 end
 
 local function onHeave(player: Player, pressedAt: any)
@@ -341,7 +356,12 @@ end
 local function bank(loot: Loot)
 	local crew = humans(loot)
 	local up = SleepService.isUp()
+	local dream = Dreams.now()
 	local scale = (if up then Config.carry.awakeBonus else 1) * (1 + Config.carry.crewBonus * (#crew - 1))
+	-- Heist points: how special the piece is, whoever banks it and whichever part of him it came from.
+	local special = Variants.get(loot.variant)
+	local rare = if loot.kind == "Change" then 0.5 else loot.def.xp / Levels.zone(loot.def.zone).xp * (if special then special.xp else 1)
+	local points = math.round(Config.race.points * rare * (if up then Config.carry.awakeBonus else 1))
 	local ids, pay = {}, {}
 	for _, player in crew do
 		carrying[player] = nil
@@ -351,13 +371,26 @@ local function bank(loot: Loot)
 		if loot.kind == "Change" then
 			value, xp = LootDefs.change(level)
 		end
-		local coins = math.round(value * share * scale * (player:GetAttribute("PayBonus") :: number? or 1))
-		local gained = math.max(1, math.round(xp * share * scale))
+		local coins = math.round(value * share * scale * dream.pay * (player:GetAttribute("PayBonus") :: number? or 1))
+		local gained = math.max(1, math.round(xp * share * scale * dream.xp))
 		PlayerState.pay(player, coins)
 		local first, set = PlayerState.banked(player, loot.kind, value * share)
 		PlayerState.addXp(player, gained)
-		pay[tostring(player.UserId)] = { coins = coins, xp = gained, first = first, set = set, helped = share < 1 }
+		RaceService.add(player, points)
+		pay[tostring(player.UserId)] = { coins = coins, xp = gained, points = points, first = first, set = set, helped = share < 1 }
 		table.insert(ids, player.UserId)
+	end
+	for _, player in crew do
+		JobService.report(player, "bank", 1)
+		if Look.RARITY[loot.def.rarity].order >= 3 then
+			JobService.report(player, "rare", 1)
+		end
+		if up then
+			JobService.report(player, "awake", 1)
+		end
+		if special then
+			JobService.report(player, "special", 1)
+		end
 	end
 	bankedCount += 1
 	loot.state, loot.carriers, loot.bone = "Banked", {}, ""
@@ -379,7 +412,7 @@ end
 -- Puts something new in an empty spot.
 local function fill(spot: MossbackLoot.Spot)
 	local kind = spot.kind or LootDefs.pick(spot.zone, random)
-	local variant = if spot.kind then nil else Variants.roll(random)
+	local variant = if spot.kind then nil else Variants.roll(random, Dreams.now().luck)
 	local def = LootDefs.all[kind]
 	local surface = surfaces[spot.id]
 	local loot = create(spot.id, kind, variant, "Stuck", surface.bone, surface.at * CFrame.new(0, def.size.Y * def.proud, 0))

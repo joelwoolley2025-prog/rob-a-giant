@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local CarryMath = require(ReplicatedStorage.Shared.Loot.CarryMath)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Dreams = require(ReplicatedStorage.Shared.Dreams)
 local Fx = require(script.Parent.Fx)
 local GiantBody = require(script.Parent.GiantBody)
 local Glider = require(script.Parent.Glider)
@@ -36,7 +37,7 @@ export type Mover = typeof(setmetatable({} :: {
 	glideFlat: Vector3,
 	glideY: number, -- height last frame
 	glideStall: number, -- seconds without going up or down
-	mode: string, -- "Free" | "Climb" | "Glide" | "Thrown" | "Down"
+	mode: string, -- "Free" | "Climb" | "Glide" | "Thrown" | "Down" | "Held"
 	humanoid: Humanoid?,
 	root: BasePart?,
 	grip: number,
@@ -56,6 +57,7 @@ export type Mover = typeof(setmetatable({} :: {
 	learning: boolean, -- until the first bank, the glider opens by itself
 	onDown: ((string) -> ())?,
 	refusedAt: number,
+	dashing: boolean, -- off in a dream, where nothing about the giant applies
 	shrugFor: number, -- seconds spent standing somewhere that isn't open yet
 	onBarred: ((Levels.Zone) -> ())?,
 }, Mover))
@@ -73,7 +75,7 @@ function Mover.new(body: GiantBody.GiantBody, loot: LootView.LootView): Mover
 		ground = ground, glideFlat = Vector3.zero, glideY = 0, glideStall = 0, mode = "Free",
 		humanoid = nil, root = nil, grip = 100, slipped = false, wallBone = "", wallAt = Vector3.zero,
 		wallNormal = Vector3.zAxis, airFor = 0, fastest = 0, downUntil = 0, downReturns = false, thrownUntil = 0, thrownGlides = false, capped = 0, kite = Glider.new(workspace),
-		awake = false, learning = true, onDown = nil, refusedAt = 0, shrugFor = 0, onBarred = nil,
+		awake = false, learning = true, onDown = nil, refusedAt = 0, dashing = false, shrugFor = 0, onBarred = nil,
 	}, Mover)
 	UserInputService.JumpRequest:Connect(function()
 		self:jump()
@@ -82,7 +84,7 @@ function Mover.new(body: GiantBody.GiantBody, loot: LootView.LootView): Mover
 end
 
 function Mover.bone(self: Mover): string?
-	return if self.mode == "Climb" then self.wallBone else self.rider.bone
+	return if self.mode == "Climb" or self.mode == "Held" then self.wallBone else self.rider.bone
 end
 
 function Mover.jump(self: Mover)
@@ -95,7 +97,7 @@ function Mover.jump(self: Mover)
 		self:letGo()
 		root.AssemblyLinearVelocity = normal * 34 + UP * 46
 		Fx.play("swish", 1.2, 0.5)
-	elseif self.mode == "Free" and self.airFor > 0.35 and root.AssemblyLinearVelocity.Y < 0 then
+	elseif self.mode == "Free" and not self.dashing and self.airFor > 0.35 and root.AssemblyLinearVelocity.Y < 0 then
 		self:openGlider()
 	end
 end
@@ -121,6 +123,16 @@ function Mover.place(self: Mover, at: CFrame)
 		root.AssemblyAngularVelocity = Vector3.zero
 		self.mode, self.airFor, self.fastest, self.slipped = "Free", 0, 0, false
 		self.rider:attach(nil)
+	end
+end
+
+-- Caught in a fist: `at` is the place in the hand, in bone space.
+function Mover.hold(self: Mover, bone: string, at: Vector3)
+	local humanoid = self.humanoid
+	if humanoid then
+		self:letGo()
+		self.mode, self.wallBone, self.wallAt = "Held", bone, at
+		humanoid.PlatformStand = true
 	end
 end
 
@@ -347,7 +359,7 @@ function Mover.glide(self: Mover, dt: number, root: BasePart, humanoid: Humanoid
 	local held = self.loot:mine()
 	-- Loot well within your strength barely matters. Loot beyond it drags you down.
 	local load = if held then held.weight / self.loot:strength(held) else 0
-	local fall = M.glideFall + M.glideFallPerLoad * math.max(0, load - 0.5)
+	local fall = (M.glideFall + M.glideFallPerLoad * math.max(0, load - 0.5)) * (0.55 + 0.45 * Dreams.now().gravity)
 	local wish = humanoid.MoveDirection
 	if wish.Magnitude < 0.1 then
 		wish = root.CFrame.LookVector * Vector3.new(1, 0, 1)
@@ -447,7 +459,9 @@ function Mover.step(self: Mover, dt: number, awake: boolean)
 		self.kite:hide()
 	end
 	self.loot.climbing = self.mode == "Climb"
-	self:shore(root)
+	if not self.dashing then
+		self:shore(root)
+	end
 
 	if self.mode == "Down" then
 		if os.clock() >= self.downUntil then
@@ -471,6 +485,19 @@ function Mover.step(self: Mover, dt: number, awake: boolean)
 		return
 	elseif self.mode == "Climb" then
 		self:climb(dt, root, humanoid)
+		return
+	elseif self.mode == "Held" then
+		-- Squirming: pinned to the palm, never quite still.
+		local t = os.clock()
+		local hand = self.body.bones[self.wallBone]
+		root.CFrame = hand * CFrame.new(self.wallAt + Vector3.new(math.noise(t * 5, 1), math.noise(t * 6, 4), 0) * 1.2)
+			* CFrame.Angles(0, math.pi, math.noise(t * 7, 9) * 0.5)
+		root.AssemblyLinearVelocity, root.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
+		return
+	elseif self.dashing then
+		humanoid.WalkSpeed = Config.dash.speed
+		self.airFor = if humanoid.FloorMaterial ~= Enum.Material.Air then 0 else self.airFor + dt
+		self.fastest, self.grip = 0, 100
 		return
 	end
 

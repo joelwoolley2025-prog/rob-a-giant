@@ -72,6 +72,9 @@ local function apply(player: Player, data: SaveService.Data)
 			player:SetAttribute("Boost_" .. key, now + seconds)
 		end
 	end
+	player:SetAttribute("DashTier", math.max(1, data.dash))
+	player:SetAttribute("BestNight", data.bestNight)
+	player:SetAttribute("Wins", data.wins)
 	best[player] = table.clone(data.best)
 	setBonus(player)
 	setIncome(player)
@@ -93,6 +96,7 @@ local function collect(player: Player, profile: SaveService.Profile)
 		data.boosts[boost.key] = math.floor(Boosts.left(player, boost.key))
 	end
 	data.best = best[player] or data.best
+	data.dash, data.bestNight, data.wins = math.max(1, read(player, "DashTier")), read(player, "BestNight"), read(player, "Wins")
 end
 
 function PlayerState.start()

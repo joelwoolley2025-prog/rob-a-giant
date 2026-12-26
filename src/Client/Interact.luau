@@ -8,7 +8,10 @@ local UserInputService = game:GetService("UserInputService")
 local Beat = require(ReplicatedStorage.Shared.Beat)
 local Boosts = require(ReplicatedStorage.Shared.Boosts)
 local Config = require(ReplicatedStorage.Shared.Config)
+local DashView = require(script.Parent.DashView)
+local Dreams = require(ReplicatedStorage.Shared.Dreams)
 local Fx = require(script.Parent.Fx)
+local Grab = require(script.Parent.Grab)
 local GiantBody = require(script.Parent.GiantBody)
 local GiantTypes = require(ReplicatedStorage.Shared.Giant.GiantTypes)
 local Hud = require(script.Parent.Hud)
@@ -33,12 +36,14 @@ export type Interact = typeof(setmetatable({} :: {
 	target: LootView.View?,
 	waker: GiantTypes.Waker?, -- the ticklish spot within reach
 	atPad: boolean,
+	atPortal: boolean,
 	pryView: LootView.View?,
 	pryAt: number,
 	glow: Highlight,
 	up: boolean,
 	creak: AudioPlayer?,
 	onPad: (() -> ())?, -- opens the shop
+	onPortal: (() -> ())?, -- opens the way into his dreams
 }, Interact))
 
 local function action(context: InputContext, name: string, keys: { Enum.KeyCode }, button: TextButton): InputAction
@@ -72,7 +77,7 @@ function Interact.new(body: GiantBody.GiantBody, loot: LootView.LootView, mover:
 		body = body, loot = loot, mover = mover, glow = glow,
 		useAction = action(context, "Use", { Enum.KeyCode.E, Enum.KeyCode.ButtonX }, Hud.use.button),
 		heaveAction = action(context, "Heave", { Enum.KeyCode.F, Enum.KeyCode.ButtonY }, Hud.heave.button),
-		target = nil, waker = nil, atPad = false, pryView = nil, pryAt = 0, up = false, creak = nil, onPad = nil,
+		target = nil, waker = nil, atPad = false, atPortal = false, onPortal = nil, pryView = nil, pryAt = 0, up = false, creak = nil, onPad = nil,
 	}, Interact)
 	context.Parent = ReplicatedStorage
 	self.useAction.Pressed:Connect(function()
@@ -89,11 +94,17 @@ end
 
 -- How forgiving this player's timing is on this piece.
 local function window(view: LootView.View): number
-	return view.def.window * Boosts.ease(me)
+	return view.def.window * Boosts.ease(me) * Dreams.now().window
 end
 
 function Interact.use(self: Interact)
-	if self.mover.mode == "Down" then
+	if self.mover.mode == "Held" then
+		Grab.press()
+		return
+	elseif self.mover.mode == "Down" then
+		return
+	elseif DashView.on then
+		DashView.leave()
 		return
 	end
 	local held = self.loot:mine()
@@ -127,6 +138,11 @@ function Interact.use(self: Interact)
 		Hud.hit(Hud.use, true)
 	elseif self.waker then
 		self:pull()
+	elseif self.atPortal then
+		Fx.play("click", 1, 0.9)
+		if self.onPortal then
+			self.onPortal()
+		end
 	elseif self.atPad then
 		Fx.play("click", 1, 0.9)
 		if self.onPad then
@@ -195,7 +211,10 @@ end
 
 -- HEAVE and waking the giant are the same skill: press on the beat.
 function Interact.pull(self: Interact)
-	if self.mover.mode == "Down" then
+	if self.mover.mode == "Held" then
+		Grab.press()
+		return
+	elseif self.mover.mode == "Down" or DashView.on then
 		return
 	end
 	local now = workspace:GetServerTimeNow()
@@ -232,7 +251,7 @@ local function progress(view: LootView.View): number?
 	return if view.state == "Stuck" and view.def.tough > 1 and pried > 0 then pried / view.def.tough else nil
 end
 
-function Interact.update(self: Interact, up: boolean, asleepFor: number, pad: Vector3)
+function Interact.update(self: Interact, up: boolean, asleepFor: number, pad: Vector3, portal: Vector3)
 	self.up = up
 	local root = self.mover.root
 	local held, slot = self.loot:mine()
@@ -240,7 +259,20 @@ function Interact.update(self: Interact, up: boolean, asleepFor: number, pad: Ve
 	local now = workspace:GetServerTimeNow()
 	local useKey, heaveKey = self:keyText(self.useAction), self:keyText(self.heaveAction)
 
-	self.target, self.waker, self.atPad = nil, nil, false
+	self.target, self.waker, self.atPad, self.atPortal = nil, nil, false, false
+	if self.mover.mode == "Held" or DashView.on then
+		if self.pryView then
+			self:stopPry(false)
+		end
+		self.glow.Enabled, self.loot.target = false, nil
+		Hud.target(nil)
+		Hud.action(Hud.heave, nil, heaveKey)
+		Grab.key = useKey
+		if DashView.on then
+			Hud.action(Hud.use, "Wake up", useKey, nil, nil, "Leave")
+		end
+		return
+	end
 	if root and self.mover.mode ~= "Down" and not held then
 		local target, distance = self.loot:nearest(root.Position - Vector3.new(0, 1.5, 0), Config.pry.reach)
 		if not up and not (target and distance < 2.5) then
@@ -252,6 +284,7 @@ function Interact.update(self: Interact, up: boolean, asleepFor: number, pad: Ve
 		end
 		self.target = if self.waker then nil else target
 		self.atPad = not target and (root.Position - pad).Magnitude < 11
+		self.atPortal = not target and (root.Position - portal).Magnitude < 13
 	end
 
 	local prying = self.pryView
@@ -290,6 +323,8 @@ function Interact.update(self: Interact, up: boolean, asleepFor: number, pad: Ve
 		Hud.target(nil)
 		if held then
 			Hud.action(Hud.use, if slot > 1 then "Let go" else "Drop", useKey)
+		elseif self.atPortal then
+			Hud.action(Hud.use, "Enter his dream", useKey, nil, nil, "Dream")
 		elseif self.atPad then
 			Hud.action(Hud.use, "Upgrades", useKey, nil, nil, "Shop")
 		else

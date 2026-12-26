@@ -190,6 +190,7 @@ local def: GiantTypes.GiantDef = {
 	},
 	snorePeriod = 4.8,
 	stomps = { 17.6, 25, 33 },
+	shakes = { 13, 22, 29.8 },
 	wakers = {
 		{ key = "toe", name = "Tickle its toe", bone = "FootR", at = Vector3.new(3, -26, -16) },
 		{ key = "hair", name = "Pull its nose hair", bone = "Head", at = Vector3.new(9, 24, -42) },

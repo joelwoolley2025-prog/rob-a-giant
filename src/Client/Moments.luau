@@ -170,6 +170,9 @@ local function onPlinth(view: LootView.View, foot: Vector3)
 	Fx.shake(0.5)
 	Fx.punch(-5)
 	Hud.popup("+" .. Look.short(coins) .. (if data.double then "  DOUBLE!" else ""), Hud.GOLD, if data.double then 74 else 60)
+	if data.points then
+		Juice.float(foot + UP * 2.6, "+" .. data.points .. " heist points", Color3.fromRGB(255, 186, 120), 0.95, 7, 1.9)
+	end
 	if data.crew > 1 then
 		Hud.popup("Crew bonus!", WHITE, 32)
 	end

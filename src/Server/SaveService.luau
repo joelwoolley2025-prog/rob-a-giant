@@ -18,6 +18,9 @@ export type Data = {
 	found: { [string]: number },
 	best: { number }, -- values of the banked pieces that keep earning
 	boosts: { [string]: number }, -- seconds left
+	dash: number, -- the deepest dream open to them
+	bestNight: number, -- most heist points in one night
+	wins: number, -- nights won
 	receipts: { string }, -- purchases already handed over, newest last
 }
 
@@ -42,7 +45,7 @@ local nextSave: { [Player]: number } = {}
 local closing = false
 
 local function fresh(): Data
-	return { version = VERSION, coins = 0, xp = 0, level = 1, upgrades = {}, found = {}, best = {}, boosts = {}, receipts = {} }
+	return { version = VERSION, coins = 0, xp = 0, level = 1, upgrades = {}, found = {}, best = {}, boosts = {}, dash = 1, bestNight = 0, wins = 0, receipts = {} }
 end
 
 -- Fills in whatever an older save didn't have. Later versions convert old fields here.

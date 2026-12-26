@@ -72,6 +72,57 @@ local hint = Kit.text(gui, "", 25, WHITE, { Name = "Hint", AnchorPoint = Vector2
 local hintScale = Instance.new("UIScale")
 hintScale.Parent = hint
 
+-- Tonight's race: your place and your points. Hidden until there is something to show.
+local race = Kit.frame(gui, { Name = "Race", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(0.5, -204, 0, 12), Size = UDim2.fromOffset(138, 34), BackgroundColor3 = WHITE, Visible = false })
+Kit.round(race, 1)
+Kit.outline(race, 4)
+local racePaint = Kit.gradient(race, rgb(255, 214, 92), rgb(240, 138, 28))
+local raceText = Kit.fit(Kit.text(race, "", 20, WHITE, { Position = UDim2.fromOffset(10, 2), Size = UDim2.new(1, -20, 1, -4), ZIndex = 3 }), 20)
+local raceScale = Instance.new("UIScale")
+raceScale.Parent = race
+local racePoints = 0
+function Hud.race(place: number, points: number, rivals: number)
+	race.Visible = place > 0
+	if place == 0 then
+		racePoints = 0
+		return
+	end
+	local rank = if place == 1 then "1st" elseif place == 2 then "2nd" elseif place == 3 then "3rd" else place .. "th"
+	raceText.Text = if rivals > 1 then string.format("%s  %d pts", rank, points) else points .. " points"
+	racePaint.Color = if place == 1 then ColorSequence.new(rgb(255, 214, 92), rgb(240, 138, 28)) else ColorSequence.new(rgb(150, 176, 255), rgb(84, 88, 214))
+	if points > racePoints then
+		Kit.bump(raceScale, 0.35)
+	end
+	racePoints = points
+end
+
+-- A big clock at the top: the Dream Dash runs against it.
+local clock = Kit.text(gui, "", 62, WHITE, { Name = "Clock", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 58), Size = UDim2.fromOffset(420, 64), Visible = false })
+local clockNote = Kit.text(gui, "", 24, WHITE, { Name = "ClockNote", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 118), Size = UDim2.fromOffset(420, 28), Visible = false })
+function Hud.clock(text: string?, note: string?, color: Color3?)
+	clock.Visible, clockNote.Visible = text ~= nil, text ~= nil
+	clock.Text, clockNote.Text = text or "", note or ""
+	clock.TextColor3 = color or WHITE
+end
+
+-- How close you are to getting out of his fist, and how long you have
+local wriggle = Kit.frame(gui, { Name = "Wriggle", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -196), Size = UDim2.fromOffset(330, 34), BackgroundColor3 = rgb(40, 33, 66), Visible = false })
+Kit.round(wriggle, 1)
+Kit.outline(wriggle, 4.5)
+local wriggleFill = Kit.frame(wriggle, { Position = UDim2.fromOffset(4, 4), Size = UDim2.new(0, 0, 1, -8), BackgroundColor3 = WHITE })
+Kit.round(wriggleFill, 1)
+Kit.gradient(wriggleFill, rgb(255, 226, 110), rgb(255, 128, 64))
+local wriggleText = Kit.text(wriggle, "", 21, WHITE, { ZIndex = 3 })
+function Hud.wriggle(share: number?, left: number)
+	wriggle.Visible = share ~= nil
+	if share then
+		wriggleFill.Size = UDim2.new(share, -8 * share, 1, -8)
+		wriggleFill.Visible = share > 0.04
+		wriggleText.Text = string.format("BREAK FREE!  %d", math.max(0, math.ceil(left)))
+		wriggleText.TextColor3 = if left < 3 and os.clock() % 0.3 < 0.15 then CORAL else WHITE
+	end
+end
+
 -- The red banner while it stands
 local banner = Kit.frame(gui, { Name = "Awake", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 62), Size = UDim2.fromOffset(330, 58), BackgroundColor3 = WHITE, Visible = false })
 Kit.round(banner, 18)
@@ -268,7 +319,7 @@ function Hud.toast(prop: string, title: string, detail: string, rarity: Look.Rar
 	Kit.gradient(card, rarity.color, rarity.dark)
 	Kit.icon(card, prop, { Position = UDim2.fromOffset(4, 3), Size = UDim2.fromOffset(68, 68), ZIndex = 11 })
 	Kit.text(card, title, 22, WHITE, { Position = UDim2.fromOffset(78, 9), Size = UDim2.new(1, -88, 0, 28), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 11 })
-	Kit.text(card, detail, 18, CREAM, { Position = UDim2.fromOffset(78, 37), Size = UDim2.new(1, -88, 0, 24), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 11 })
+	Kit.fit(Kit.text(card, detail, 18, CREAM, { Position = UDim2.fromOffset(78, 37), Size = UDim2.new(1, -88, 0, 24), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 11 }), 18)
 	TweenService:Create(card, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, slot * 84) }):Play()
 	task.delay(seconds or 3.4, function()
 		TweenService:Create(card, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.fromOffset(380, slot * 84) }):Play()
@@ -344,7 +395,7 @@ end
 
 local lastHint = ""
 function Hud.hint(text: string)
-	hint.Visible = text ~= "" and not banner.Visible
+	hint.Visible = text ~= "" and not banner.Visible and not clock.Visible
 	if text ~= lastHint then
 		lastHint = text
 		hint.Text = text
@@ -405,14 +456,14 @@ end
 
 -- `left` is how long it will stay up.
 local lastPhase = ""
-function Hud.sleep(value: number, phase: string, up: boolean, left: number)
+function Hud.sleep(value: number, phase: string, up: boolean, left: number, dream: string)
 	local s = math.clamp(value / 100, 0, 1)
 	fill.Size = UDim2.new(s, -8 * s, 1, -8)
 	fill.Visible = s > 0.03
 	local hot = math.clamp((value - 30) / 45, 0, 1)
 	fillPaint.Color = ColorSequence.new(rgb(158, 238, 112):Lerp(rgb(255, 128, 104), hot), rgb(92, 196, 74):Lerp(rgb(226, 48, 68), hot))
 	mark.Visible = phase ~= "Awake"
-	status.Text = if up then string.format("AWAKE  %ds", math.max(0, math.ceil(left))) elseif phase == "Awake" then "..." elseif phase == "Stirring" then "STIRRING!" else (if value > 45 then "Shhh..." else "Asleep")
+	status.Text = if up then string.format("AWAKE  %ds", math.max(0, math.ceil(left))) elseif phase == "Awake" then "..." elseif phase == "Stirring" then "STIRRING!" else (if value > 45 then "Shhh..." else dream)
 	if phase ~= lastPhase then
 		lastPhase = phase
 		Kit.bump(meterScale, 0.18)
@@ -457,8 +508,10 @@ local function layout()
 	local view = workspace.CurrentCamera.ViewportSize
 	touching = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	scale.Scale = math.clamp(math.min(view.X / 1100, view.Y / 620), 0.6, 1.5)
+	-- Clear of Roblox's player list, which fills the top right corner on bigger screens.
+	toasts.Position = UDim2.new(1, -14, if touching then 0.27 else 0.44, 0)
 	-- A phone's thumbstick lives bottom left, so the menu sits higher there.
-	side.Position = if touching then UDim2.new(0, 14, 0.33, 0) else UDim2.new(0, 16, 0.44, 0)
+	side.Position = if touching then UDim2.new(0, 14, 0.43, 0) else UDim2.new(0, 16, 0.44, 0)
 	local jump = if touching then jumpButton() else nil
 	local size = 86
 	if jump and jump.AbsoluteSize.X > 0 then

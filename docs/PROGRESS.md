@@ -1,6 +1,6 @@
 # Progress
 
-Re-read this and [GDD.md](GDD.md) after any context compaction. Current milestone: **M2, levels and loot pass**. It lives on `main` at github.com/joelwoolley2025-prog/rob-a-giant. It is written, but **not yet played through in Studio**.
+Re-read this and [GDD.md](GDD.md) after any context compaction. Current milestone: **M2, levels and loot pass**. It lives on `main` at github.com/joelwoolley2025-prog/rob-a-giant. The harder wake pass below is on the `mac-setup-harder-wake` branch: it passes the bot tests on the Mac, but **nobody has played it yet**.
 
 **M1 playtest verdict (2026-12-26): "It wasn't fun yet."** The producer did not say why, and then set the current direction: "focus primarily on looks, gui, sounds, ect. go for the same gui and game feel as steal an egg". So the core loop has not been changed or proven fun. Ask again once the new look has been played.
 
@@ -120,9 +120,39 @@ Checked outside Studio on 2026-12-26, by running the shared modules on their own
 
 **Not tested:** the last colour values (nobody has looked at them), how the new snore sounds, the full loop after these changes, a real purchase, real saves, phones.
 
+### Harder wake, race, dreams and Dream Dash pass (built and bot-tested 2026-12-26 on the Mac)
+
+| Request | What was built |
+|---|---|
+| Snore much quieter | About a fifth of its old level (13 dB down), and duller |
+| "You can literally just jump off the giant's hand" | His fists snap shut in the silence before he rises. Anyone in one is caught and has to wriggle free on the beat, or gets flicked across the island and loses the loot |
+| Wrong theme music | Three licensed whistle-and-ukulele tunes that take turns: All Good Things, Feeling Fresh, The Right Stuff |
+| Harder | Once up he throws boulders at anyone on the ground or in the air, and shakes off anyone not holding a wall. Tighter pry timing, louder mistakes, slower calming, faster fleas and grip loss, 4 minutes of sleep instead of 5 |
+| More competitive | A heist race every night, scored on rarity so a level 1 can beat a level 25. Podium prizes, a crown for the winner, a board at camp, wins and best nights saved |
+| More content | 7 more treasures (41 in all), a Rainbow version, 6 nightly dreams that bend the rules, 9 kinds of nightly job, three a night |
+| Sub-game | Dream Dash: a timed cloud course through a portal at camp. 5 tiers, new courses daily, medals, today's best times. The server checks every gate |
+| Better graphics | A livelier sea with foam and glitter, drifting clouds round his shoulders, birds, butterflies, grass, petals, fireflies, brighter late-afternoon light |
+
+| Check, in Studio on the Mac | Result |
+|---|---|
+| Solo bot, level 1, 66 s with a wake | Pass, 3 banks, 0 errors, 60 FPS, caught in the fist and wriggled free |
+| Solo bot, level 25, 66 s with a wake | Pass, 3 banks, 0 errors, 60 FPS |
+| Not wriggling: flicked, knocked flat, back at camp | Pass |
+| Standing on a shoulder when he shakes: thrown off, glider opens | Pass |
+| Dream Dash tiers 1 and 5, run by the bot, gates checked by the server | Pass, gold in 20.8 s and 37.6 s |
+| End of night: results, best night, new dream announced | Pass, solo |
+| Tonight, Dream Dash, Upgrades and Settings windows opened by mouse; X closes them | Pass, after hiding Roblox's player list behind an open window |
+| Phone layout, iPhone 13 simulated | Pass, after moving the menu out from under Roblox's buttons |
+| All 91 meshes and textures, 3 tunes and the drums load in the new place | Pass |
+| Every jump in 400 days of courses, all 5 tiers, by calculation | Pass |
+
+**Fixed on the way:** the Dream Dash sweepers stood still (a CFrame rounds off huge angles), the bot could not walk with Roblox's newer player scripts, and real terrain water ended in a square corner, so the sea is drawn instead.
+
+**Not tested:** how anything sounds, a real person playing, the race and crown with two or more players, Dream Dash tiers 2 to 4 in play, boulders on several players, real phones, saves (see "Studio can't use data stores yet" below).
+
 ## Next
 
-1. Run the solo bot at level 1 and level 25, then a crew of 3, and look at the new colours in all three sleep states.
+1. Producer plays the new wake, the race and Dream Dash with a friend. Is the fist fair? Is the music right?
 2. Producer creates the five developer products and plays from a fresh start.
 3. Act on that. If the loop is the problem, change the loop before adding content.
 4. Finish M2: the full first three minutes, proper climb, carry and glide animations, pings and emotes.
@@ -140,7 +170,7 @@ Checked outside Studio on 2026-12-26, by running the shared modules on their own
 - **The Crown Jewel is easy to glide home** (9 s, solo). Balance after the playtest.
 - **Big avatar accessories can fill the camera** at spawn.
 - **Console noise that isn't ours.** An empty playtest already logs a `HttpRequestsCache` data store access message and an asset-type error for `203785492`. The place had no other scripts, so the source is outside our code and not yet traced. Any *other* message counts as a failure.
-- **Studio can't use data stores yet.** "Studio access to APIs" is off for this experience. Until then Studio playtests start from nothing. It is an experience setting, so the producer turns it on.
+- **Studio can't use data stores yet.** Seen again in the new place on 2026-12-26: each playtest logs one `StudioAccessToApisNotAllowed` error and carries on. "Studio access to APIs" is off for this experience. Until then Studio playtests start from nothing. It is an experience setting, so the producer turns it on.
 - **Scripted tests stop at 8 clients.** The 12-player target needs real players on a private server.
 - **Title clash.** "Rob A Giant" and "Rob the Giant" already exist, both tiny. Revisit at M6.
 
@@ -167,13 +197,46 @@ Checked outside Studio on 2026-12-26, by running the shared modules on their own
 | 2026-12-26 | The best 8 banked pieces earn 0.5% of their value every second | Numbers keep moving while you climb. Tune with real play. |
 | 2026-12-26 | The sea bounces you back, and a breeze turns gliders home | Nobody drowns or gets stranded. |
 | 2026-12-26 | Shockwaves are hollow hoops | Filled rings covered the screen. |
+| 2026-12-26 | The fist is client-judged like stomps and fleas; the server only pays for an escape it saw start | Same trust as the rest of the wake. |
+| 2026-12-26 | The race scores rarity, not coins | Otherwise the highest level always wins. |
+| 2026-12-26 | No stealing from other players | The brief is co-op first; competition is a race. Producer can overrule. |
 
 ## Setup
 
-- Project folder: `C:\Users\joelw\Documents\RobAGiant`. Disk is the source of truth for code.
+This is the Mac setup. The project started on a Windows PC; nothing from that machine is needed any more.
+
+**What is where**
+
+- Project folder: wherever the repository is cloned on the Mac. Disk is the source of truth for code.
+- Studio: `/Applications/RobloxStudio.app`. Its Claude connector is inside it: `/Applications/RobloxStudio.app/Contents/MacOS/StudioMCP`.
+- Studio's own logs: `~/Library/Logs/Roblox`.
+- Git comes with Apple's command line tools. `luau`, `luau-compile` and `luau-analyze` come from Homebrew (`brew install luau`).
+
+**Connect Studio to Claude**
+
+1. Open Studio, sign in and open the place.
+2. Click **MCP off** at the bottom right of Studio and turn on **Enable Studio as MCP server**. That also turns on sharing prompts with Roblox under **Data access**; turn it back off if you don't want it.
+3. On the same page, turn on **Claude Desktop** under **Quick connect**, then restart Claude. By hand, the server's command is the `StudioMCP` path above.
+4. If the tools don't appear, restart both Studio and Claude. A 401 from `StudioMCP` means the switch in step 2 is off.
+
+**Set up Script Sync**
+
 - Sync map: `src/Shared` to `ReplicatedStorage.Shared`, `src/Client` to `ReplicatedStorage.Client`, `src/Server` to `ServerScriptService.Server`.
+- A new place needs those three folders made first. Select them in the Explorer, right-click, **Script Sync** > **Sync to...**, press Cmd+Shift+G and give the path of `src` itself. Studio adds a subfolder per instance, so choosing `src/Shared` nests it twice. Studio then asks which version to keep and **starts on "Studio version", which deletes every file**. Switch to **Disk version** first. macOS may ask to let Studio use the folder: allow it.
+- To find a synced folder: right-click it, **Script Sync** > **Reveal in Finder**.
 - File names set the script type: `Name.luau` is a module, `Name.server.luau` a server script, `Name.client.luau` a client script.
-- To set sync up again: select the three folders in the Explorer, right-click, Script Sync, Sync to, and choose `src` itself. Studio adds a subfolder per instance, so choosing `src/Shared` nests it twice. If asked, keep the **Disk version**.
+- Script Sync's options are in Studio Settings (Option+S).
+
+**Good to know**
+
+- Open new places from Studio's home screen, not File > New. On 2026-12-26 File > New started a second copy of Studio, which signed the first one out.
+- The place is **Rob a Giant**, made on this Mac on 2026-12-26 and saved privately to the producer's account: place `72732668546150`, experience `10795047427`. Team Create is on, sharing its data for AI training is off. It holds only a baseplate, a spawn point and the three folders; the old "Untitled Experience" is left as it was.
+- Script Sync does not survive a first save to Roblox. The place reopens without it, so link the three folders again.
+- Solo bot tests: `StudioTestService:ExecutePlayModeAsync({ bot = "solo", players = 1, seconds = 66, wakeAt = 12, level = 1, strength = 1 })`. It stays in one window. Other bots: `"dash"` with `tiers = "1,5"`, and `"limp"`, which never fights back.
+- Multi-client tests open more copies of Studio. That has not been tried on this Mac, and a second copy is what signed the first one out.
+- New places use Roblox's newer player scripts. A script that wants to walk the character has to call `Humanoid:Move` in `PreAnimation`; in `PreSimulation` it is ignored.
+- Studio MCP mouse clicks land 58 pixels lower than where they are aimed: subtract the top bar.
+- Checks without Studio: `luau-compile --binary <file>` catches syntax errors. `luau-analyze` doesn't know Roblox's types, so only its "Unknown global" lines mean much.
 - Asset ids: meshes and textures are in `src/Shared/PropDefs.luau`, sounds and music in `src/Client/Fx.luau`. The meshes were generated in Studio and are private to the producer's account.
 - Studio MCP `screen_capture` leaves out BillboardGuis (loot labels, prompt rings, the BANK IT marker). Use a window screenshot to see them.
 - Run one multi-client test per call. Two back to back left orphaned Studio windows.

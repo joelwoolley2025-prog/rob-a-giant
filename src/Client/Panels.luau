@@ -9,14 +9,18 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Boosts = require(ReplicatedStorage.Shared.Boosts)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Dash = require(ReplicatedStorage.Shared.Dash)
+local Dreams = require(ReplicatedStorage.Shared.Dreams)
 local Fx = require(script.Parent.Fx)
 local Hud = require(script.Parent.Hud)
+local Jobs = require(ReplicatedStorage.Shared.Jobs)
 local Kit = require(script.Parent.Kit)
 local Levels = require(ReplicatedStorage.Shared.Levels)
 local Look = require(ReplicatedStorage.Shared.Look)
 local LootDefs = require(ReplicatedStorage.Shared.Loot.LootDefs)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Options = require(script.Parent.Options)
+local RaceView = require(script.Parent.RaceView)
 local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 
 local me = Players.LocalPlayer
@@ -271,7 +275,7 @@ local function buildBook(): () -> ()
 		local note = Kit.text(pages, "", 18, Look.CREAM, { Position = UDim2.fromOffset(236, down + 2), Size = UDim2.fromOffset(490, 28), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 22 })
 		down += 36
 		for index, kind in kinds do
-			local card = Kit.frame(pages, { Name = kind, Position = UDim2.fromOffset(6 + (index - 1) * 121, down), Size = UDim2.fromOffset(113, 158), BackgroundColor3 = WHITE, ZIndex = 21 })
+			local card = Kit.frame(pages, { Name = kind, Position = UDim2.fromOffset(6 + (index - 1) % 6 * 121, down + (index - 1) // 6 * 166), Size = UDim2.fromOffset(113, 158), BackgroundColor3 = WHITE, ZIndex = 21 })
 			Kit.round(card, 14)
 			Kit.outline(card, 3.5)
 			Kit.sheen(card, 14)
@@ -281,7 +285,7 @@ local function buildBook(): () -> ()
 				detail = Kit.text(card, "", 16, Look.GOLD, { Position = UDim2.fromOffset(3, 116), Size = UDim2.new(1, -6, 0, 36), ZIndex = 23 }),
 			}
 		end
-		down += 176
+		down += 176 + (#kinds - 1) // 6 * 166
 		table.insert(heads, function()
 			local found = 0
 			for _, kind in kinds do
@@ -323,6 +327,120 @@ local function buildBook(): () -> ()
 			entry.detail.Text = if times > 0 then Look.short(def.value) .. "\nx" .. times else def.rarity
 		end
 		count.Text = string.format("%d / %d", found, #LootDefs.book)
+	end
+end
+
+-- Tonight -----------------------------------------------------------------------------------------------------------------------
+-- What he is dreaming about, three jobs to do, and who is winning.
+local tonight: Kit.Window
+local function buildTonight(): () -> ()
+	tonight = Kit.window(Hud.gui, "Tonight", Vector2.new(782, 440), rgb(255, 120, 190), rgb(150, 92, 255))
+	local card = Kit.frame(tonight.body, { Size = UDim2.new(1, 0, 0, 82), BackgroundColor3 = WHITE, ZIndex = 21 })
+	Kit.round(card, 16)
+	Kit.outline(card, 4)
+	local paint = Kit.gradient(card, WHITE, WHITE)
+	Kit.sheen(card, 16)
+	local name = Kit.text(card, "", 32, WHITE, { Position = UDim2.fromOffset(22, 8), Size = UDim2.new(1, -40, 0, 36), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23 })
+	local blurb = Kit.text(card, "", 21, Look.CREAM, { Position = UDim2.fromOffset(22, 44), Size = UDim2.new(1, -40, 0, 28), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23 })
+	Kit.text(tonight.body, "JOBS", 24, Look.GOLD, { Position = UDim2.fromOffset(6, 90), Size = UDim2.fromOffset(300, 28), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 22 })
+	Kit.text(tonight.body, "TOP THIEVES", 24, Look.GOLD, { Position = UDim2.fromOffset(484, 90), Size = UDim2.fromOffset(260, 28), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 22 })
+
+	type Row = { root: Frame, words: TextLabel, reward: TextLabel, fill: Frame, count: TextLabel, icon: ViewportFrame?, key: string }
+	local rows: { Row } = {}
+	for index = 1, Config.jobs.count do
+		local root = Kit.frame(tonight.body, { Position = UDim2.fromOffset(0, 120 + (index - 1) * 74), Size = UDim2.fromOffset(468, 68), BackgroundColor3 = rgb(74, 60, 126), ZIndex = 21 })
+		Kit.round(root, 14)
+		Kit.outline(root, 3)
+		local bar = Kit.frame(root, { Position = UDim2.fromOffset(74, 40), Size = UDim2.fromOffset(222, 18), BackgroundColor3 = NIGHT, ZIndex = 22 })
+		Kit.round(bar, 1)
+		local fill = Kit.frame(bar, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Look.GREEN, ZIndex = 23 })
+		Kit.round(fill, 1)
+		rows[index] = {
+			root = root, fill = fill, icon = nil, key = "",
+			words = Kit.fit(Kit.text(root, "", 21, WHITE, { Position = UDim2.fromOffset(74, 8), Size = UDim2.fromOffset(250, 28), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23 }), 21),
+			count = Kit.text(bar, "", 15, WHITE, { ZIndex = 24 }),
+			reward = Kit.text(root, "", 18, Look.GOLD, { Position = UDim2.new(1, -140, 0, 0), Size = UDim2.new(0, 130, 1, 0), ZIndex = 23 }),
+		}
+	end
+	local places: { TextLabel } = {}
+	local side = Kit.frame(tonight.body, { Position = UDim2.fromOffset(480, 120), Size = UDim2.fromOffset(270, 216), BackgroundColor3 = NIGHT, BackgroundTransparency = 0.25, ZIndex = 21 })
+	Kit.round(side, 14)
+	Kit.outline(side, 3)
+	for index = 1, 6 do
+		places[index] = Kit.text(side, "", 21, WHITE, { Position = UDim2.fromOffset(14, 6 + (index - 1) * 34), Size = UDim2.new(1, -28, 0, 32), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 23 })
+	end
+	return function()
+		local dream = Dreams.now()
+		name.Text, blurb.Text = dream.name, dream.blurb
+		paint.Color = ColorSequence.new(dream.color:Lerp(WHITE, 0.1), dream.color:Lerp(NIGHT, 0.55))
+		local need = Levels.need(Levels.of(me))
+		for index, row in rows do
+			local job, done, goal = Jobs.read(me, index)
+			row.root.Visible = job ~= nil
+			if not job then
+				continue
+			end
+			if row.key ~= job.key then
+				row.key = job.key
+				if row.icon then
+					row.icon:Destroy()
+				end
+				row.icon = Kit.icon(row.root, job.prop, { Position = UDim2.fromOffset(6, 4), Size = UDim2.fromOffset(60, 60), ZIndex = 22 })
+			end
+			local finished = done >= goal
+			row.words.Text = Jobs.words(job, goal)
+			row.fill.Size = UDim2.fromScale(done / goal, 1)
+			row.fill.Visible = done > 0
+			row.count.Text = string.format("%d / %d", done, goal)
+			row.reward.Text = if finished then "DONE!" else string.format("%s coins\n%s XP", Look.short(need * Config.jobs.coins), Look.short(need * Config.jobs.xp))
+			row.reward.TextColor3 = if finished then rgb(150, 246, 108) else Look.GOLD
+		end
+		local list = RaceView.standings()
+		for index, label in places do
+			local each = list[index]
+			label.Text = if each then string.format("%d.  %s   %d", index, each.player.DisplayName, each.points) elseif index == 1 then "Nobody has banked yet" else ""
+			label.TextColor3 = if each and each.player == me then Look.GOLD else WHITE
+		end
+	end
+end
+
+-- Dream Dash ----------------------------------------------------------------------------------------------------------------------
+local dashes: Kit.Window
+local function buildDashes(): () -> ()
+	dashes = Kit.window(Hud.gui, "Dream Dash", Vector2.new(782, 462), rgb(120, 200, 255), rgb(186, 110, 255))
+	Kit.text(dashes.body, "Win silver to open the next dream. New courses every day!", 18, Look.CREAM, { Position = UDim2.fromOffset(0, 338), Size = UDim2.new(1, 0, 0, 26), ZIndex = 21 })
+	local refreshers: { () -> () } = {}
+	local props = { "Pearl", "MoonRing", "Boat", "Watch", "Jewel" }
+	local colors = { rgb(120, 206, 255), rgb(255, 140, 196), rgb(255, 176, 84), rgb(150, 226, 110), rgb(190, 104, 255) }
+	for tier = 1, Dash.TIERS do
+		local card = tallCard(dashes, tier, Dash.name(tier), "", props[tier], colors[tier])
+		local blurb = Kit.fit(Kit.text(card.root, "", 16, Look.CREAM, { Position = UDim2.fromOffset(7, 141), Size = UDim2.new(1, -14, 0, 42), TextWrapped = true, ZIndex = 23 }), 16)
+		local gold = Kit.text(card.strip, "", 18, Look.GOLD, { Size = UDim2.new(1, 0, 0.5, 0), Position = UDim2.fromOffset(0, 2), ZIndex = 23 })
+		local silver = Kit.text(card.strip, "", 18, rgb(214, 226, 244), { Size = UDim2.new(1, 0, 0.5, 0), Position = UDim2.fromScale(0, 0.48), ZIndex = 23 })
+		local run = Kit.button(card.root, "RUN!", 26, Look.GREEN, { Name = "Run", Position = UDim2.new(0, 9, 1, -66), Size = UDim2.new(1, -18, 0, 54), ZIndex = 23 }, function()
+			if (me:GetAttribute("DashTier") :: number? or 1) >= tier then
+				dashes.open(false)
+				Net.event("DashStart"):FireServer(tier)
+			else
+				Fx.play("tick", 0.45, 1)
+				Hud.popup("Win silver in " .. Dash.name(tier - 1) .. " first", Hud.CORAL, 34)
+			end
+		end)
+		table.insert(refreshers, function()
+			local open = (me:GetAttribute("DashTier") :: number? or 1) >= tier
+			local course = Dash.course(tier, Dash.today())
+			local best = ReplicatedStorage:GetAttribute("DashBest" .. tier) :: string?
+			local fields = if best then string.split(best, "|") else nil
+			blurb.Text = if fields then string.format("Best today: %ss\n%s", fields[1], fields[2]) else "No time set today"
+			gold.Text, silver.Text = "Gold " .. course.gold .. "s", "Silver " .. course.silver .. "s"
+			run.label.Text = if open then "RUN!" else "LOCKED"
+			run.paint(if open then Look.GREEN else Look.GREY)
+		end)
+	end
+	return function()
+		for _, refresh in refreshers do
+			refresh()
+		end
 	end
 end
 
@@ -382,12 +500,20 @@ function Panels.openShop()
 	shop.open(true)
 end
 
+local paintDashes: () -> ()
+function Panels.openDashes()
+	paintDashes()
+	dashes.open(true)
+end
+
 function Panels.anyOpen(): boolean
-	return shop.isOpen() or store.isOpen() or map.isOpen() or book.isOpen() or settings.isOpen()
+	return shop.isOpen() or store.isOpen() or map.isOpen() or book.isOpen() or settings.isOpen() or tonight.isOpen() or dashes.isOpen()
 end
 
 function Panels.start()
 	local paintShop, paintStore, paintMap, paintBook = buildShop(), buildStore(), buildMap(), buildBook()
+	local paintTonight = buildTonight()
+	paintDashes = buildDashes()
 	buildSettings()
 	local refresh: () -> ()
 	local function toggle(window: () -> Kit.Window): () -> ()
@@ -399,6 +525,10 @@ function Panels.start()
 	local shopButton = Hud.menu("Upgrade", "Signet", nil, Look.PURPLE, toggle(function() return shop end))
 	local mapButton = Hud.menu("Zones", "Padlock", nil, rgb(54, 196, 255), toggle(function() return map end))
 	local bookButton = Hud.menu("Book", "Gem", nil, Look.ORANGE, toggle(function() return book end))
+	Hud.menu("Tonight", "Candle", nil, rgb(186, 110, 255), function()
+		paintTonight()
+		tonight.open(not tonight.isOpen())
+	end)
 	Hud.menu("Boosts", "Thimble", nil, rgb(255, 92, 140), function()
 		store.open(not store.isOpen())
 		askPrices()
@@ -454,11 +584,14 @@ function Panels.start()
 			if store.isOpen() then
 				paintStore()
 			end
+			if tonight.isOpen() then
+				paintTonight()
+			end
 		end
 	end)
 	-- Fetch the pictures now, so nothing has gaps the first time it is opened. The big book waits until the game has settled.
 	task.spawn(function()
-		ContentProvider:PreloadAsync({ shop.root, store.root, map.root })
+		ContentProvider:PreloadAsync({ shop.root, store.root, map.root, dashes.root })
 		task.wait(8)
 		paintBook()
 		ContentProvider:PreloadAsync({ book.root })

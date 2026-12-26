@@ -1,6 +1,7 @@
 --!strict
 -- Lab only. Referees a bot match:
--- { bot = "solo" | "crew", players = n, seconds = s, wakeAt = s?, leaveAt = s?, level = n?, strength = n? }
+-- "limp" stands in his palm and never fights back, then stands on his shoulder: it checks the flick and the shake.
+-- { bot = "solo" | "crew" | "dash" | "limp", players = n, seconds = s, wakeAt = s?, leaveAt = s?, level = n?, strength = n?, tiers = "1,2"?, dream = key? }
 
 local HttpService = game:GetService("HttpService")
 local LogService = game:GetService("LogService")
@@ -15,6 +16,7 @@ if type(args) ~= "table" or not args.bot then
 	return
 end
 workspace:SetAttribute("LabBot", args.bot)
+workspace:SetAttribute("LabTiers", args.tiers)
 
 local Net = require(ReplicatedStorage.Shared.Net)
 local SleepService = require(ServerScriptService.Server.SleepService)
@@ -40,6 +42,12 @@ for _, player in Players:GetPlayers() do
 		player:SetAttribute("Level", args.level)
 		player:SetAttribute("Strength", args.strength or 1)
 	end
+	if args.tiers then
+		player:SetAttribute("DashTier", 5)
+	end
+end
+if args.dream then
+	ReplicatedStorage:SetAttribute("Dream", args.dream)
 end
 SleepService.onPhase(function(phase, reason)
 	table.insert(phases, string.format("%ds %s (%s)", os.clock() - began, phase, reason))

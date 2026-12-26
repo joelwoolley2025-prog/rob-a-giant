@@ -18,13 +18,17 @@ local RunService = game:GetService("RunService")
 local Client = ReplicatedStorage.Client
 local Shared = ReplicatedStorage.Shared
 local CampView = require(Client.CampView)
+local DashView = require(Client.DashView)
+local Dreams = require(Shared.Dreams)
 local Fleas = require(Client.Fleas)
 local Fx = require(Client.Fx)
 local GiantBody = require(Client.GiantBody)
 local GiantCycle = require(Shared.Giant.GiantCycle)
 local GiantFace = require(Client.GiantFace)
 local GiantPose = require(Shared.Giant.GiantPose)
+local Grab = require(Client.Grab)
 local Hud = require(Client.Hud)
+local Hunt = require(Client.Hunt)
 local Interact = require(Client.Interact)
 local Island = require(Shared.Island)
 local Levels = require(Shared.Levels)
@@ -36,6 +40,7 @@ local MossbackLook = require(Shared.Giant.MossbackLook)
 local Mover = require(Client.Mover)
 local Panels = require(Client.Panels)
 local Poses = require(Client.Poses)
+local RaceView = require(Client.RaceView)
 local RemoteRiders = require(Client.RemoteRiders)
 local Upgrades = require(Shared.Upgrades)
 local World = require(Client.World)
@@ -58,13 +63,18 @@ local mover = Mover.new(body, loot)
 local riders = RemoteRiders.new(body)
 local interact = Interact.new(body, loot, mover)
 interact.onPad = Panels.openShop
+interact.onPortal = Panels.openDashes
+Grab.start(body, mover, loot)
+Hunt.start(body, mover)
+DashView.start(mover)
+RaceView.start()
 Moments.start(body, loot, mover)
 mover.onBarred = Moments.barred
 Fleas.start(mover)
 ZoneView.start(body)
 
 if RunService:IsStudio() then
-	_G.RobAGiant = { mover = mover, loot = loot, interact = interact } -- for the lab bot
+	_G.RobAGiant = { mover = mover, loot = loot, interact = interact, grab = Grab } -- for the lab bot
 end
 
 local function isUp(): boolean
@@ -148,6 +158,10 @@ mover.onDown = function(why)
 		Hud.popup("SPLASH!", Color3.fromRGB(150, 226, 255), 50)
 	elseif why == "stomp" then
 		Hud.popup("SQUASHED!", Hud.CORAL, 56)
+	elseif why == "boulder" then
+		Hud.popup("BONKED!", Hud.CORAL, 66)
+	elseif why == "flick" then
+		return
 	elseif why == "flea" then
 		Hud.popup("CHOMP!", Hud.CORAL, 66)
 	else
@@ -156,8 +170,12 @@ mover.onDown = function(why)
 end
 
 RunService.PreSimulation:Connect(function(dt)
-	body:apply(GiantPose.evaluate(Mossback, GiantCycle.read(), serverNow()))
+	local cycle, now = GiantCycle.read(), serverNow()
+	Grab.fingers(cycle, now)
+	body:apply(GiantPose.evaluate(Mossback, cycle, now))
 	mover:step(dt, isUp())
+	Grab.step(cycle, now)
+	DashView.step()
 	riders:send(dt, mover:bone())
 	Fleas.step(dt)
 
@@ -200,10 +218,14 @@ local function helpLine(phase: string): string
 	local coins = me:GetAttribute("Coins") :: number? or 0
 	if not me:GetAttribute("Loaded") then
 		return "Fetching your treasure..."
+	elseif DashView.on then
+		return ""
 	elseif Fleas.chasing() then
 		return if mover.mode == "Glide" then "Keep going! They can't enter the camp" else "Fleas! Jump, glide, get to the light!"
 	elseif phase == "Awake" then
 		return ""
+	elseif phase == "Stirring" and (mover:bone() == "HandL" or mover:bone() == "HandR") then
+		return "Get off his hand before he wakes!"
 	elseif me:GetAttribute("Unsaved") and os.clock() % 40 < 8 then
 		return "Roblox can't save right now. This visit won't be kept"
 	elseif held then
@@ -269,16 +291,18 @@ RunService.PreRender:Connect(function(dt)
 	local cycle = GiantCycle.read()
 	local now = serverNow()
 	local up = isUp()
-	interact:update(up, now - (ReplicatedStorage:GetAttribute("SleptAt") :: number? or now), Island.PAD)
+	interact:update(up, now - (ReplicatedStorage:GetAttribute("SleptAt") :: number? or now), Island.PAD, Island.PORTAL)
 
 	snore(now, cycle.phase)
 	Fx.music(cycle.phase, cycle.phase == "Awake" and not up)
 	if cycle.phase == "Awake" then
 		Moments.wake(now - cycle.start)
 	end
+	Hunt.update(if cycle.phase == "Awake" then now - cycle.start else nil)
+	RaceView.update(dt)
 	local at = mover.root and mover.root.Position
 	face:update(dt, GiantPose.breath(Mossback, now), cycle.phase, up, at)
-	World.update(dt, cycle.phase)
+	World.update(dt, if DashView.on then "Dream" else cycle.phase)
 
 	-- Step back far enough to see over whatever you are carrying.
 	local held = loot:mine()
@@ -287,7 +311,7 @@ RunService.PreRender:Connect(function(dt)
 	me.CameraMinZoomDistance = if held then zoom + (wide - zoom) * math.min(1, dt * 5) else 0.5
 	CampView.update(if held then 1 else 0, at)
 
-	Hud.sleep(ReplicatedStorage:GetAttribute("Noise") :: number? or 0, cycle.phase, up, cycle.start + cycle.duration - now)
+	Hud.sleep(ReplicatedStorage:GetAttribute("Noise") :: number? or 0, cycle.phase, up, cycle.start + cycle.duration - now, Dreams.now().name)
 	Hud.coins(me:GetAttribute("Coins") :: number? or 0, me:GetAttribute("Income") :: number? or 0)
 	Hud.level(Levels.of(me), me:GetAttribute("XP") :: number? or 0, dt)
 	Hud.boosts()

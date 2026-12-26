@@ -25,6 +25,10 @@ local bankFar: TextLabel
 local bankLight: { BasePart } = {}
 local flames: { BasePart } = {}
 local board: Board
+local standingsText: TextLabel
+local portal: { BasePart } = {}
+local portalHoops: { CylinderHandleAdornment } = {}
+local DREAMY = { rgb(196, 92, 214), rgb(122, 92, 226), rgb(84, 166, 236) }
 
 local function put(part: BasePart, solid: boolean?, shadow: boolean?): BasePart
 	Shapes.decor(part, shadow ~= false)
@@ -244,6 +248,61 @@ local function tents()
 	end
 end
 
+-- The way into his dreams: a ring of cloud with a swirl in it, and stars drifting out.
+local function dreamGate()
+	local at = Island.PORTAL
+	put(Shapes.rod(Vector3.new(0.8, 20, 20), flat(at - Vector3.new(0, 0.2, 0)), rgb(150, 116, 226)), true, false)
+	put(Shapes.rod(Vector3.new(0.8, 16.5, 16.5), flat(at - Vector3.new(0, 0.05, 0)), rgb(214, 190, 255)), false, false)
+	local facing = CFrame.lookAt(at + Vector3.new(0, 9.5, 0), Vector3.new(Island.BANK.X, at.Y + 9.5, Island.BANK.Z))
+	for index = 0, 15 do
+		local angle = index / 16 * math.pi * 2
+		local size = 4.6 + (index % 3) * 0.7
+		put(Shapes.blob(Vector3.one * size, facing * CFrame.new(math.cos(angle) * 8.6, math.sin(angle) * 8.6, 0), if index % 2 == 0 then rgb(244, 226, 250) else rgb(206, 180, 244)), false, false)
+	end
+	for index, color in DREAMY do
+		local disc = put(Shapes.rod(Vector3.new(0.3, 16.4 - index * 3.6, 16.4 - index * 3.6), facing * CFrame.new(0, 0, -index * 0.25) * CFrame.Angles(0, math.pi / 2, 0), color, Enum.Material.Neon), false, false)
+		disc.Transparency = 0.25
+		table.insert(portal, disc)
+		local ring = Juice.hoop()
+		ring.CFrame = facing * CFrame.new(0, 0, -1)
+		ring.Color3, ring.Visible = color, true
+		table.insert(portalHoops, ring)
+	end
+	local light = Instance.new("PointLight")
+	light.Color, light.Range, light.Brightness = rgb(206, 150, 255), 34, 0.9
+	light.Parent = portal[1]
+	Juice.twinkle(portal[1], rgb(226, 190, 255), 12, 6)
+	sign("DREAM DASH", Vector3.new(19, 4.6, 1), facing * CFrame.new(0, 14.2, 0), rgb(255, 255, 255), rgb(150, 92, 226))
+end
+
+-- Who is ahead tonight, painted on a big board by the path
+local function raceBoard()
+	local at = Island.BOARD
+	local stand = CFrame.lookAt(at + Vector3.new(0, 10, 0), Vector3.new(Island.BANK.X, at.Y + 10, Island.BANK.Z))
+	put(Shapes.box(Vector3.new(24, 17, 1.2), stand, WOOD_DARK))
+	local face = put(Shapes.box(Vector3.new(22, 15, 1.2), stand * CFrame.new(0, 0, -0.3), rgb(44, 34, 78)), false, false)
+	for _, x in { -10.5, 10.5 } do
+		put(Shapes.rod(Vector3.new(19, 1.6, 1.6), stand * CFrame.new(x, -1, 0.8) * CFrame.Angles(0, 0, math.pi / 2), WOOD))
+	end
+	sign("TOP THIEVES TONIGHT", Vector3.new(25, 4, 1), stand * CFrame.new(0, 10.4, -0.3), Look.GOLD, rgb(196, 70, 96))
+	local gui = Instance.new("SurfaceGui")
+	gui.Face, gui.LightInfluence = Enum.NormalId.Front, 0
+	gui.SizingMode, gui.PixelsPerStud = Enum.SurfaceGuiSizingMode.PixelsPerStud, 26
+	gui.Parent = face
+	standingsText = words(gui, "", CREAM, UDim2.fromScale(0.07, 0.07), UDim2.fromScale(0.86, 0.86), 3)
+	standingsText.TextScaled = false
+	standingsText.TextSize = 62
+	standingsText.TextXAlignment, standingsText.TextYAlignment = Enum.TextXAlignment.Left, Enum.TextYAlignment.Top
+	standingsText.TextTruncate = Enum.TextTruncate.AtEnd
+	lantern(at + Vector3.new(-13, 0, 6), 10, true)
+end
+
+function CampView.standings(text: string)
+	if standingsText.Text ~= text then
+		standingsText.Text = text
+	end
+end
+
 function CampView.start()
 	folder = Instance.new("Folder")
 	folder.Name = "CampView"
@@ -252,6 +311,8 @@ function CampView.start()
 	stall()
 	hearth()
 	tents()
+	dreamGate()
+	raceBoard()
 	folder.Parent = workspace
 end
 
@@ -279,6 +340,15 @@ function CampView.update(call: number, from: Vector3?)
 		local reach = 14.5 - 11.5 * s
 		ring.Radius, ring.InnerRadius = reach, math.max(0, reach - 1.1)
 		ring.Transparency = 1 - math.sin(s * math.pi) * (0.45 + 0.5 * call)
+	end
+	for index, ring in portalHoops do
+		local s = (now * 0.35 + index / #portalHoops) % 1
+		local reach = 8.2 * (1 - s)
+		ring.Radius, ring.InnerRadius = reach, math.max(0, reach - 0.7)
+		ring.Transparency = 1 - math.sin(s * math.pi) * 0.85
+	end
+	for index, disc in portal do
+		disc.Transparency = 0.32 + math.sin(now * 1.7 + index * 2) * 0.12
 	end
 	local lift = 9 + math.abs(math.sin(now * 3)) * 3
 	local size = if call > 0 then 1 else 0.001

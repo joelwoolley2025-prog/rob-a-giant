@@ -45,25 +45,30 @@ loot("Thimble", "Hand", "Thimble", "Common", Vector3.new(6, 4.3, 6), 1, 35)
 loot("Button", "Hand", "Loose Button", "Common", Vector3.new(7, 1.8, 7), 1, 40)
 loot("Marble", "Hand", "Lucky Marble", "Uncommon", Vector3.new(6, 6, 6), 1, 70)
 loot("Signet", "Hand", "Signet Ring", "Rare", Vector3.new(8.6, 10.6, 7.2), 1.5, 130)
+loot("Pearl", "Hand", "Lost Pearl", "Epic", Vector3.new(6.4, 6.4, 6.4), 1.5, 260)
 
 -- Boots
+loot("Florin", "Boot", "Silver Florin", "Common", Vector3.new(7.2, 2.7, 7.2), 1, 85)
 loot("Buckle", "Boot", "Boot Buckle", "Common", Vector3.new(9.5, 3.6, 11.2), 1.5, 90)
 loot("Sock", "Boot", "Stinky Sock", "Uncommon", Vector3.new(4.4, 9.8, 9.9), 1, 130)
 loot("Domino", "Boot", "Lost Domino", "Uncommon", Vector3.new(7, 3.4, 11.7), 1.5, 150)
 loot("Boat", "Boot", "Toy Boat", "Rare", Vector3.new(9.6, 11.6, 6.6), 2, 260)
 loot("Pouch", "Boot", "Hidden Purse", "Epic", Vector3.new(6.2, 6.6, 6), 2, 480)
+loot("Topaz", "Boot", "Heel Topaz", "Legendary", Vector3.new(9.5, 9.3, 6.4), 2.5, 950)
 
 -- Belt
 loot("Keys", "Belt", "Giant's Keys", "Common", Vector3.new(9.9, 3, 10.5), 2, 270)
 loot("Canteen", "Belt", "Water Canteen", "Uncommon", Vector3.new(8.8, 5.6, 9.6), 2, 380)
 loot("Spyglass", "Belt", "Spyglass", "Rare", Vector3.new(5, 5, 12.8), 2.5, 640)
 loot("BeltBuckle", "Belt", "Belt Medallion", "Epic", Vector3.new(15, 7, 11.5), 3, 1250)
+loot("Emerald", "Belt", "Belt Emerald", "Legendary", Vector3.new(10.2, 10, 6.9), 3, 2500)
 
 -- Pockets
 loot("Toffee", "Pocket", "Pocket Toffee", "Common", Vector3.new(4.2, 4.3, 13), 2, 720)
 loot("Compass", "Pocket", "Brass Compass", "Uncommon", Vector3.new(9, 4, 7), 2.5, 1000)
 loot("Watch", "Pocket", "Pocket Watch", "Rare", Vector3.new(8.6, 6, 11), 3, 1700)
 loot("MusicBox", "Pocket", "Music Box", "Epic", Vector3.new(7.3, 10, 9.7), 3.5, 3200)
+loot("Amethyst", "Pocket", "Secret Amethyst", "Legendary", Vector3.new(10.6, 10.4, 7.1), 3.5, 6400)
 
 -- Beard Forest: whatever it had for dinner, and whoever moved in since
 loot("Fork", "Beard", "Lost Fork", "Common", Vector3.new(4.5, 3.2, 15.5), 2.5, 1900)
@@ -78,10 +83,12 @@ loot("Candle", "Ear", "Earwax Candle", "Common", Vector3.new(8, 10.8, 8), 3, 460
 loot("Harmonica", "Ear", "Harmonica", "Uncommon", Vector3.new(11, 6.1, 8.1), 3.5, 6500)
 loot("Glasses", "Ear", "Reading Glasses", "Rare", Vector3.new(15.5, 8, 7), 4, 11000)
 loot("Tooth", "Ear", "Gold Tooth", "Epic", Vector3.new(8.4, 9.7, 8.4), 5, 21000)
+loot("MoonRing", "Ear", "Moon Ring", "Epic", Vector3.new(9.4, 11.6, 7.9), 4.5, 19000)
 loot("Earring", "Ear", "Sapphire Earring", "Legendary", Vector3.new(9.4, 3.1, 14.5), 5, 40000)
 
 -- The Crown
 loot("Sapphire", "Crown", "Crown Sapphire", "Rare", Vector3.new(11, 10.8, 7.4), 4.5, 26000)
+loot("SilverGoblet", "Crown", "Silver Goblet", "Rare", Vector3.new(10.6, 11.5, 10.5), 4.5, 28000)
 loot("Goblet", "Crown", "King's Goblet", "Epic", Vector3.new(11.5, 12.5, 11.4), 5, 48000)
 loot("Gem", "Crown", "Crown Ruby", "Legendary", Vector3.new(12, 11.8, 8), 5.5, 90000)
 loot("Sceptre", "Crown", "Royal Sceptre", "Legendary", Vector3.new(9.4, 5.8, 18.8), 5.5, 105000)
@@ -95,7 +102,7 @@ local change = loot("Change", "Hand", "Pocket Change", "Common", Vector3.new(5.6
 change.odds = 0
 
 -- Flat pieces lie on top of the cloth or hair instead of being half buried in it.
-for _, kind in { "Coin", "Change", "Button", "Buckle", "Domino", "BeltBuckle", "Brooch", "Compass", "Keys", "Fork", "Nest", "Sceptre", "Canteen" } do
+for _, kind in { "Coin", "Florin", "Change", "Button", "Buckle", "Domino", "BeltBuckle", "Brooch", "Compass", "Keys", "Fork", "Nest", "Sceptre", "Canteen" } do
 	defs[kind].proud = 0.5
 end
 defs.Watch.proud, defs.Earring.proud, defs.Bead.proud, defs.Comb.proud = 0.6, 0.6, 0.75, 1.1

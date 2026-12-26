@@ -50,6 +50,15 @@ local props: { [string]: PropDef } = {
 	Sceptre = prop(129592006732332, 113504544134380, Vector3.new(6, 11.999, 3.692), GOLD, true),
 	Goblet = prop(102525939956619, 105229345986322, Vector3.new(9, 9.788, 8.941), Vector3.new(1.25, 0.92, 0.5)),
 
+	-- Shapes we already have, in other materials. Unpainted ones take their whole colour from the tint.
+	Pearl = prop(110701360830250, 0, Vector3.new(5.987, 6, 5.981), Vector3.new(1.05, 0.94, 1)),
+	Florin = prop(138161220773900, 92777526391678, Vector3.new(1.998, 2, 0.766), Vector3.new(0.82, 0.95, 1.2), true),
+	Topaz = prop(119041401932405, 0, Vector3.new(9, 8.881, 6.048), Vector3.new(1.35, 0.62, 0.08)),
+	Emerald = prop(119041401932405, 0, Vector3.new(9, 8.881, 6.048), Vector3.new(0.1, 0.95, 0.4)),
+	Amethyst = prop(119041401932405, 0, Vector3.new(9, 8.881, 6.048), Vector3.new(0.66, 0.24, 1.25)),
+	MoonRing = prop(99549040642051, 107381649352714, Vector3.new(7.133, 8.785, 6), Vector3.new(0.78, 0.98, 1.4)),
+	SilverGoblet = prop(102525939956619, 105229345986322, Vector3.new(9, 9.788, 8.941), Vector3.new(0.86, 0.96, 1.2)),
+
 	Flea = prop(109247015719773, 75626149355779, Vector3.new(3.788, 5, 3.977), PLAIN),
 	Padlock = prop(104736630191817, 122538931533252, Vector3.new(7.057, 10, 3.556), GOLD),
 

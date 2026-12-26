@@ -1,8 +1,10 @@
 --!strict
 -- The windows: Upgrades, the Treasure Book, and Settings. Everything shown here is real; nothing is for sale yet for Robux.
 
+local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 local Fx = require(script.Parent.Fx)
 local Hud = require(script.Parent.Hud)
 local Kit = require(script.Parent.Kit)
@@ -28,7 +30,12 @@ local function buildShop(): () -> ()
 	shop = Kit.window(Hud.gui, "Upgrades", Vector2.new(760, 430), rgb(178, 92, 255), rgb(255, 92, 190))
 	local refreshers: { () -> () } = {}
 	for index, upgrade in Upgrades.list do
-		local card = Kit.frame(shop.body, { Name = upgrade.key, Position = UDim2.fromOffset((index - 1) * 184, 0), Size = UDim2.fromOffset(174, 328), BackgroundColor3 = WHITE, ZIndex = 21 })
+		local card = Kit.frame(shop.body, { Name = upgrade.key, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset((index - 1) * 184 + 87, 164), Size = UDim2.fromOffset(174, 328), BackgroundColor3 = WHITE, ZIndex = 21 })
+		local jump = Instance.new("UIScale")
+		jump.Parent = card
+		local flash = Kit.frame(card, { Name = "Flash", Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 1, ZIndex = 30 })
+		Kit.round(flash, 18)
+		local was = Upgrades.level(me, upgrade)
 		Kit.round(card, 18)
 		Kit.outline(card, 4)
 		Kit.gradient(card, upgrade.color, upgrade.color:Lerp(rgb(20, 14, 40), 0.62))
@@ -61,6 +68,14 @@ local function buildShop(): () -> ()
 			buy.label.Position = if cost then UDim2.fromOffset(12, 0) else UDim2.new()
 			coin.Visible = cost ~= nil
 			buy.paint(if not cost then Look.GREY elseif coinsNow() >= cost then Look.GREEN else rgb(196, 84, 96))
+			if at > was and shop.isOpen() then
+				-- Bought: the whole card jumps, flashes and throws out sparks.
+				Kit.bump(jump, 0.14)
+				Kit.burst(card, 14, upgrade.color)
+				flash.BackgroundTransparency = if Options.flashes then 0.15 else 0.6
+				TweenService:Create(flash, TweenInfo.new(0.4), { BackgroundTransparency = 1 }):Play()
+			end
+			was = at
 		end)
 	end
 	return function()
@@ -227,6 +242,10 @@ function Panels.start()
 		task.defer(refresh)
 	end)
 	refresh()
+	-- Fetch the pictures now, so the book has no gaps the first time it is opened.
+	task.spawn(function()
+		ContentProvider:PreloadAsync({ shop.root, book.root })
+	end)
 end
 
 return Panels

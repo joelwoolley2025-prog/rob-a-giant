@@ -137,7 +137,7 @@ function Juice.ring(at: Vector3, normal: Vector3, wide: number, color: Color3, s
 	local hoop = hoops[hoopTurn]
 	local side = if math.abs(normal.Y) > 0.9 then Vector3.xAxis else Vector3.yAxis
 	hoop.CFrame = CFrame.lookAt(at, at + normal, side)
-	hoop.Radius, hoop.InnerRadius = wide * 0.08, 0
+	hoop.Radius, hoop.InnerRadius = wide * 0.08, wide * 0.055 -- a thin band from the start: a filled disc would blind a close camera
 	hoop.Color3, hoop.Transparency, hoop.Visible = color, 0.1, true
 	local out = TweenService:Create(hoop, TweenInfo.new(seconds or 0.5, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
 		Radius = wide / 2, InnerRadius = wide / 2 * 0.93, Transparency = 1,

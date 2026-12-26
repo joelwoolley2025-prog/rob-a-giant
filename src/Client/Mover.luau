@@ -301,6 +301,15 @@ function Mover.glide(self: Mover, dt: number, root: BasePart, humanoid: Humanoid
 	if wish.Magnitude < 0.05 then
 		wish = -Vector3.zAxis -- tumbled over: head for the camp
 	end
+	-- A sea breeze: the further out you drift, the harder it turns you back to the island.
+	local out = Island.pastShore(root.Position)
+	if out > 30 then
+		local home = ((Island.CENTRE - root.Position) * Vector3.new(1, 0, 1)).Unit
+		wish = wish.Unit:Lerp(home, math.clamp((out - 30) / 60, 0, 1))
+		if wish.Magnitude < 0.05 then
+			wish = home
+		end
+	end
 	self.glideFlat = self.glideFlat:Lerp(wish.Unit * M.glideSpeed * Upgrades.value(player, "Glider") / 100, 1 - math.exp(-2.2 * dt))
 	root.AssemblyLinearVelocity = self.glideFlat + UP * math.max(root.AssemblyLinearVelocity.Y, -fall)
 	root.AssemblyAngularVelocity = Vector3.zero

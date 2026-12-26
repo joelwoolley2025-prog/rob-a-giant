@@ -83,6 +83,7 @@ local function stomp()
 		elseif gap < Config.stomp.near then
 			Hud.popup("CLOSE!", Hud.GOLD, 66)
 			Fx.play("bell", 1.2, 0.8)
+			World.gasp()
 			mover:throw(((root.Position - foot) * Vector3.new(1, 0, 1)).Unit * 24 + UP * 44, 0.4, false)
 		end
 	end
@@ -258,7 +259,7 @@ local reactions: { [string]: (any) -> () } = {
 		Hud.popup(nameOf(data.who) .. " is waking the giant!", Hud.CORAL, 42)
 		for index = 1, 3 do
 			task.wait(0.8)
-			Hud.popup(string.rep("AH", index) .. "...", WHITE, 44 + index * 14)
+			Hud.popup("A" .. string.rep("A", index) .. "H...", WHITE, 48 + index * 14)
 			Fx.play("whoosh", 0.7 + index * 0.18, 0.5 + index * 0.25)
 			Fx.shake(0.25 * index)
 		end

@@ -44,6 +44,7 @@ local bloom: BloomEffect
 local air: Atmosphere
 local now: { [string]: any } = table.clone(MOODS.Asleep) :: any
 local flash = 0
+local gasp = 0
 
 local function find(class: string): any
 	local existing = Lighting:FindFirstChildOfClass(class)
@@ -87,7 +88,11 @@ local function ground(folder: Folder)
 		part.Parent = folder
 		return part
 	end
-	plain("Water", Vector3.new(2048, 1, 2048), CFrame.new(0, -3.4, 0), WATER).Reflectance = 0.12
+	local sea = plain("Water", Vector3.new(2048, 1, 2048), CFrame.new(0, -3.4, 0), WATER)
+	sea.Reflectance = 0.12
+	local stretch = Instance.new("BlockMesh") -- drawn far wider than a part can be, so its edge is lost in the haze
+	stretch.Scale = Vector3.new(7, 1, 7)
+	stretch.Parent = sea
 	local flat = CFrame.Angles(0, 0, math.rad(90))
 	local middle = Island.CENTRE
 	for index, ring in { { 20, 2.6, rgb(120, 196, 226) }, { 13, 2, rgb(168, 224, 234) }, { 8, 0.5, SAND } } do
@@ -216,6 +221,11 @@ function World.flash(amount: number)
 	flash = math.max(flash, amount)
 end
 
+-- The colour drains out for a blink, for a brush with disaster.
+function World.gasp()
+	gasp = 1
+end
+
 function World.update(dt: number, phase: string)
 	local want: any = MOODS[phase] or MOODS.Asleep
 	local alpha = 1 - math.exp(-dt * (if phase == "Awake" then 1.6 else 0.7))
@@ -228,7 +238,9 @@ function World.update(dt: number, phase: string)
 	Lighting.Brightness = now.bright
 	Lighting.ExposureCompensation = now.exposure + flash * 1.4
 	air.Haze, air.Density, air.Color, air.Decay, air.Glare = now.haze, now.density, now.air, now.decay, now.glare
-	colour.TintColor, colour.Saturation, colour.Contrast = now.tint, now.saturation, now.contrast
+	gasp = math.max(0, gasp - dt * 1.7)
+	local drained = math.min(1, gasp * 1.6)
+	colour.TintColor, colour.Saturation, colour.Contrast = now.tint, now.saturation - 0.95 * drained, now.contrast + 0.2 * drained
 	bloom.Intensity = now.bloom
 end
 

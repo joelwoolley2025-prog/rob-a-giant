@@ -20,6 +20,7 @@ local touching: boolean = false -- on touch the button carries the word itself, 
 local gui = Instance.new("ScreenGui")
 gui.Name = "Hud"
 gui.ResetOnSpawn = false
+gui.DisplayOrder = 2 -- windows cover Roblox's own touch controls
 gui.IgnoreGuiInset = false
 gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
@@ -176,13 +177,20 @@ local pipFill = Kit.frame(pips, { Size = UDim2.fromScale(0, 1), BackgroundColor3
 Kit.round(pipFill, 1)
 
 -- Popups ---------------------------------------------------------------------------------------------------------------------
-local popups = Kit.frame(gui, { Name = "Popups", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.3), Size = UDim2.fromOffset(10, 10), ZIndex = 12 })
+local popups = Kit.frame(gui, { Name = "Popups", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.3), Size = UDim2.fromOffset(10, 10), ZIndex = 40 }) -- over any open window
 local stacked = 0
+local BIG = 56
 
 function Hud.popup(text: string, color: Color3?, size: number?)
-	stacked = (stacked + 1) % 3
 	local tall = size or 40
-	local pop = Kit.text(popups, text, tall, color or WHITE, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(980, 70), Position = UDim2.fromOffset(0, stacked * 50), Rotation = math.random(-4, 4), ZIndex = 12 })
+	if tall >= BIG then
+		-- A shout gets the stage to itself.
+		popups:ClearAllChildren()
+		stacked = 0
+	else
+		stacked = (stacked + 1) % 3
+	end
+	local pop = Kit.text(popups, text, tall, color or WHITE, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(980, 70), Position = UDim2.fromOffset(0, stacked * 56), Rotation = math.random(-4, 4), ZIndex = 12 })
 	local grow = Instance.new("UIScale")
 	grow.Scale = 0.2
 	grow.Parent = pop

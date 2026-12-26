@@ -181,6 +181,18 @@ end
 
 export type Window = { root: Frame, body: Frame, open: (boolean) -> (), isOpen: () -> boolean }
 
+-- On a phone a window grows to use the height there is, so its buttons are big enough for thumbs.
+local function roomFor(parent: Instance, size: Vector2): number
+	local screen = parent :: ScreenGui
+	local gui = screen:FindFirstChildOfClass("UIScale")
+	local s = if gui then gui.Scale else 1
+	if s > 0.85 then
+		return 1
+	end
+	local room = screen.AbsoluteSize * 0.95 / s
+	return math.clamp(math.min(room.X / size.X, room.Y / size.Y), 0.7, 1.35)
+end
+
 -- A window: dark body, bright header with a diamond pattern, a big red X. Only one is open at a time.
 local current: Window? = nil
 function Kit.window(parent: Instance, title: string, size: Vector2, top: Color3, bottom: Color3): Window
@@ -222,8 +234,9 @@ function Kit.window(parent: Instance, title: string, size: Vector2, top: Color3,
 			end
 			current = window
 			root.Visible = true
-			scale.Scale = 0.7
-			TweenService:Create(scale, POP, { Scale = 1 }):Play()
+			local full = roomFor(parent, size)
+			scale.Scale = full * 0.7
+			TweenService:Create(scale, POP, { Scale = full }):Play()
 			Fx.play("swish", 1.1, 0.6)
 		else
 			if current == window then
@@ -247,6 +260,26 @@ function Kit.window(parent: Instance, title: string, size: Vector2, top: Color3,
 		return shown
 	end }
 	return window
+end
+
+-- Little diamonds bursting out of the middle of a card or button.
+function Kit.burst(parent: GuiObject, count: number, color: Color3)
+	for index = 1, count do
+		local angle = index / count * math.pi * 2 + math.random() * 0.4
+		local size = math.random(12, 22)
+		local bit = Kit.frame(parent, {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.4), Size = UDim2.fromOffset(size, size), Rotation = 45,
+			BackgroundColor3 = if index % 2 == 0 then WHITE else color, ZIndex = 35,
+		})
+		Kit.round(bit, 3)
+		Kit.outline(bit, 2)
+		local far = UDim2.new(0.5, math.cos(angle) * math.random(80, 150), 0.4, math.sin(angle) * math.random(80, 150))
+		local out = TweenService:Create(bit, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = far, Size = UDim2.new(), Rotation = 225 })
+		out.Completed:Once(function()
+			bit:Destroy()
+		end)
+		out:Play()
+	end
 end
 
 -- A quick squash and stretch, for anything that just changed.

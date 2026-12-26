@@ -26,14 +26,14 @@ local MOODS: { [string]: Mood } = {
 		tint = rgb(255, 248, 238), saturation = 0.16, contrast = 0.08, bloom = 0.35,
 	},
 	Stirring = {
-		clock = 17.5, ambient = rgb(126, 92, 146), outdoor = rgb(142, 104, 160), bright = 2.6, exposure = 0.02,
+		clock = 17.2, ambient = rgb(124, 98, 150), outdoor = rgb(140, 112, 166), bright = 2.4, exposure = 0.02,
 		haze = 2, density = 0.29, air = rgb(232, 140, 160), decay = rgb(130, 60, 130), glare = 0.4,
 		tint = rgb(255, 232, 226), saturation = 0.1, contrast = 0.14, bloom = 0.4,
 	},
 	Awake = {
-		clock = 17.8, ambient = rgb(134, 78, 116), outdoor = rgb(156, 86, 118), bright = 3.2, exposure = 0.04,
-		haze = 2.4, density = 0.3, air = rgb(255, 118, 104), decay = rgb(150, 40, 84), glare = 0.8,
-		tint = rgb(255, 224, 212), saturation = 0.2, contrast = 0.2, bloom = 0.55,
+		clock = 17.32, ambient = rgb(140, 104, 146), outdoor = rgb(158, 116, 156), bright = 2.7, exposure = 0.08,
+		haze = 2.2, density = 0.27, air = rgb(255, 146, 118), decay = rgb(146, 62, 120), glare = 0.6,
+		tint = rgb(255, 238, 230), saturation = 0.06, contrast = 0.12, bloom = 0.45,
 	},
 }
 
@@ -164,9 +164,22 @@ local function scenery(folder: Folder)
 	for index, spot in { Vector3.new(-620, 0, 520), Vector3.new(700, 0, 420), Vector3.new(120, 0, 900), Vector3.new(-820, 0, -260), Vector3.new(860, 0, -420) } do
 		local size = 150 + index * 22
 		local color = rgb(118, 118, 178):Lerp(rgb(150, 122, 184), index / 5)
-		put(Shapes.blob(Vector3.new(size * 2.4, size * 1.2, size * 1.7), CFrame.new(spot), color))
-		put(Shapes.blob(Vector3.one * size, CFrame.new(spot + Vector3.new(size * 0.35, size * 0.62, 0)), color))
-		put(Shapes.blob(Vector3.new(size * 0.24, size * 0.2, size * 0.24), CFrame.new(spot + Vector3.new(size * 0.35, size * 0.66, 0)) * CFrame.new(0, 0, -size * 0.5), color))
+		local moss = color:Lerp(rgb(92, 176, 96), 0.72)
+		-- Turned to face this island: broad mossy shoulders, a square head with ears, and a floppy nightcap.
+		local turn = CFrame.lookAt(spot, Vector3.new(0, spot.Y, 0))
+		put(Shapes.blob(Vector3.new(2.5, 1.5, 1.5) * size, turn, color))
+		put(Shapes.blob(Vector3.new(1.9, 0.6, 1.1) * size, turn * CFrame.new(0, size * 0.52, 0), moss))
+		local head = turn * CFrame.new(size * 0.25, size * 1, -size * 0.2) * CFrame.Angles(0, 0, math.rad(-12))
+		put(Shapes.box(Vector3.new(0.86, 0.78, 0.8) * size, head, color))
+		for _, side in { -1, 1 } do
+			put(Shapes.box(Vector3.new(0.16, 0.26, 0.2) * size, head * CFrame.new(side * size * 0.48, 0, 0), color))
+			-- Fast asleep
+			put(Shapes.box(Vector3.new(0.2, 0.045, 0.06) * size, head * CFrame.new(side * size * 0.2, size * 0.04, -size * 0.4) * CFrame.Angles(0, 0, side * -0.14), color:Lerp(rgb(40, 26, 70), 0.6)))
+		end
+		for step = 0, 3 do
+			local wide = (0.94 - step * 0.22) * size
+			put(Shapes.box(Vector3.new(wide, size * 0.24, wide * 0.95), head * CFrame.new(step * step * size * 0.05, (0.42 + step * 0.17) * size, 0) * CFrame.Angles(0, 0, math.rad(-step * 14)), moss))
+		end
 	end
 end
 

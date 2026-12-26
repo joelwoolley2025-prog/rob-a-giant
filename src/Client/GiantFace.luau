@@ -14,9 +14,11 @@ export type GiantFace = typeof(setmetatable({} :: {
 	lids: { [number]: number }, -- 0 shut, 1 wide open
 	look: Vector3,
 	bubble: number,
+	scowl: number,
 }, GiantFace))
 
 local SIDES = { -1, 1 }
+local EYE = Vector3.new(13, 38, -20) -- middle of an eyeball, in head space
 
 function GiantFace.new(body: GiantBody.GiantBody): GiantFace
 	local rest, size = {}, {}
@@ -24,7 +26,7 @@ function GiantFace.new(body: GiantBody.GiantBody): GiantFace
 		rest[tag] = body.offsets[index]
 		size[tag] = body.parts[index].Size
 	end
-	return setmetatable({ body = body, rest = rest, size = size, lids = { [-1] = 0, [1] = 0 }, look = Vector3.zero, bubble = 0 }, GiantFace)
+	return setmetatable({ body = body, rest = rest, size = size, lids = { [-1] = 0, [1] = 0 }, look = Vector3.zero, bubble = 0, scowl = 0 }, GiantFace)
 end
 
 local function put(self: GiantFace, tag: string, offset: CFrame)
@@ -45,6 +47,8 @@ end
 function GiantFace.update(self: GiantFace, dt: number, breath: number, phase: string, up: boolean, watch: Vector3?)
 	local now = os.clock()
 	local stirring = phase == "Stirring"
+	self.scowl += ((if up then 1 else 0) - self.scowl) * math.min(1, dt * 5)
+	local scowl = self.scowl
 	for _, side in SIDES do
 		-- Awake: wide open with quick blinks. Stirring: one eye peeks.
 		local want = 0
@@ -57,10 +61,10 @@ function GiantFace.update(self: GiantFace, dt: number, breath: number, phase: st
 		open += (want - open) * math.min(1, dt * (if want > open then 9 else 16))
 		self.lids[side] = open
 		put(self, "Lid" .. side, CFrame.new(0, 11 * open, 5.5 * open))
-		put(self, "Lash" .. side, CFrame.new(0, 13.5 * open, 3.2 * open))
+		put(self, "Lash" .. side, CFrame.new(0, 11 * open, 1.6 * open) * CFrame.Angles(0, 0, side * 0.38 * scowl))
 		for index = 0, 2 do
-			-- Brows: raised in surprise, then angled down in a scowl.
-			put(self, "Brow" .. side .. index, CFrame.new(0, if up then 2.5 + (index - 1) * 1.6 else breath * 0.8, if up then -1 else 0))
+			-- Brows bob with the snore, and slam down towards the nose in a scowl.
+			put(self, "Brow" .. side .. index, CFrame.new(0, breath * 0.8 * (1 - scowl) - (8.5 - index * 4) * scowl, -3 * scowl) * CFrame.Angles(0, 0, side * 0.4 * scowl))
 		end
 	end
 
@@ -68,15 +72,19 @@ function GiantFace.update(self: GiantFace, dt: number, breath: number, phase: st
 	if up and watch then
 		local seen = self.body.bones.Head:PointToObjectSpace(watch) - Vector3.new(0, 38, -20)
 		if seen.Magnitude > 1 then
-			aim = Vector3.new(math.clamp(seen.X / seen.Magnitude, -0.55, 0.55), math.clamp(seen.Y / seen.Magnitude, -0.55, 0.4), 0)
+			aim = Vector3.new(math.clamp(seen.X / seen.Magnitude, -0.42, 0.42), math.clamp(seen.Y / seen.Magnitude, -0.42, 0.3), 0)
 		end
 	end
 	self.look = self.look:Lerp(aim, math.min(1, dt * 5))
+	-- Roll each eye about its own middle, so the iris always sits on the eyeball.
+	local roll = CFrame.lookAt(Vector3.zero, Vector3.new(self.look.X, self.look.Y, -1))
 	for _, side in SIDES do
-		local slide = self.look * 8
-		local sink = slide.Magnitude ^ 2 / 20 -- follow the curve of the eyeball
-		for _, tag in { "Iris", "Pupil", "Glint" } do
-			put(self, tag .. side, CFrame.new(slide.X, slide.Y, sink))
+		local eye = CFrame.new(side * EYE.X, EYE.Y, EYE.Z)
+		for _, piece in { "Iris", "Pupil", "Glint" } do
+			local rest = self.rest[piece .. side]
+			if rest then
+				put(self, piece .. side, rest:Inverse() * eye * roll * eye:Inverse() * rest)
+			end
 		end
 	end
 

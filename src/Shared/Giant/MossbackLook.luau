@@ -197,7 +197,9 @@ for _, side in { "L", "R" } do
 	add("blob", "Hand" .. side, Vector3.new(33, 1.6, 28), CFrame.new(0, 2.2, -18), NOSE)
 
 	add("blob", "Thigh" .. side, Vector3.one * 42, CFrame.new(0, 0, 0), TROUSERS, CLOTH).shadow = true
-	add("blob", "Shin" .. side, Vector3.one * 41, CFrame.new(0, 2, 0), TROUSERS, CLOTH).shadow = true
+	-- Square, patched knees
+	add("box", "Shin" .. side, Vector3.new(37, 33, 37), CFrame.new(0, 2, 0), TROUSERS, CLOTH).shadow = true
+	patch("Shin" .. side, CFrame.new(0, 5, -18.7) * deg(0, 0, -sign * 6), 19, 16, if side == "L" then PATCH_B else PATCH)
 	patch("Thigh" .. side, CFrame.new(sign * 3, -54, -18.2) * deg(0, 0, sign * 8), 20, 20, if side == "L" then PATCH else PATCH_B)
 	-- Moss where the lap faces the sky
 	add("box", "Thigh" .. side, Vector3.new(30, 32, 3), CFrame.new(0, -22, -17.2), MOSS, GRASS)

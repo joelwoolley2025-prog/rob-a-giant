@@ -117,25 +117,37 @@ function Juice.burst(kind: string, at: Vector3, count: number, color: Color3?)
 end
 
 -- A flat ring racing outwards along a surface.
-local discs: { BasePart } = {}
-local discTurn = 0
-for _ = 1, 6 do
-	local disc = Shapes.decor(Shapes.rod(Vector3.new(0.2, 1, 1), CFrame.identity, rgb(255, 255, 255), Enum.Material.Neon))
-	disc.Transparency = 1
-	disc.Parent = folder
-	table.insert(discs, disc)
+-- Drawn as hollow hoops, so they never cover what is inside them.
+function Juice.hoop(): CylinderHandleAdornment
+	local hoop = Instance.new("CylinderHandleAdornment")
+	hoop.Adornee = anchor
+	hoop.AdornCullingMode = Enum.AdornCullingMode.Never
+	hoop.Height, hoop.Transparency, hoop.Visible = 0.3, 1, false
+	hoop.Parent = folder
+	return hoop
+end
+
+local hoops: { CylinderHandleAdornment } = {}
+local hoopTurn = 0
+for _ = 1, 8 do
+	table.insert(hoops, Juice.hoop())
 end
 function Juice.ring(at: Vector3, normal: Vector3, wide: number, color: Color3, seconds: number?)
-	discTurn = discTurn % #discs + 1
-	local disc = discs[discTurn]
+	hoopTurn = hoopTurn % #hoops + 1
+	local hoop = hoops[hoopTurn]
 	local side = if math.abs(normal.Y) > 0.9 then Vector3.xAxis else Vector3.yAxis
-	disc.CFrame = CFrame.lookAt(at, at + normal, side) * CFrame.Angles(0, math.rad(90), 0)
-	disc.Size = Vector3.new(0.25, wide * 0.15, wide * 0.15)
-	disc.Color = color
-	disc.Transparency = 0.25
-	TweenService:Create(disc, TweenInfo.new(seconds or 0.45, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
-		Size = Vector3.new(0.05, wide, wide), Transparency = 1,
-	}):Play()
+	hoop.CFrame = CFrame.lookAt(at, at + normal, side)
+	hoop.Radius, hoop.InnerRadius = wide * 0.08, 0
+	hoop.Color3, hoop.Transparency, hoop.Visible = color, 0.1, true
+	local out = TweenService:Create(hoop, TweenInfo.new(seconds or 0.5, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+		Radius = wide / 2, InnerRadius = wide / 2 * 0.93, Transparency = 1,
+	})
+	out.Completed:Once(function(state)
+		if state == Enum.PlaybackState.Completed then
+			hoop.Visible = false
+		end
+	end)
+	out:Play()
 end
 
 -- Drifting twinkles for something valuable. Lives as long as its parent does.

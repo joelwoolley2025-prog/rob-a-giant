@@ -4,6 +4,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Island = require(ReplicatedStorage.Shared.Island)
+local Juice = require(script.Parent.Juice)
 local Look = require(ReplicatedStorage.Shared.Look)
 local Shapes = require(ReplicatedStorage.Shared.Shapes)
 
@@ -17,7 +18,7 @@ local CampView = {}
 export type Board = { title: TextLabel, detail: TextLabel, price: TextLabel, button: Frame }
 
 local folder: Folder
-local bankRings: { BasePart } = {}
+local bankRings: { CylinderHandleAdornment } = {}
 local bankArrow: Model
 local bankTag: BillboardGui
 local bankFar: TextLabel
@@ -102,7 +103,9 @@ local function bank()
 	end
 	-- Rings that sink into the deck: "put it here" without a word.
 	for _ = 1, 3 do
-		local ring = put(Shapes.rod(Vector3.new(0.3, 10, 10), flat(at), Look.GOLD, Enum.Material.Neon), false, false)
+		local ring = Juice.hoop()
+		ring.CFrame = CFrame.lookAt(at + Vector3.new(0, 0.55, 0), at + Vector3.new(0, 9, 0), Vector3.xAxis)
+		ring.Color3, ring.Visible = Look.GOLD, true
 		table.insert(bankRings, ring)
 	end
 	local shaft = put(Shapes.rod(Vector3.new(240, 9, 9), flat(at + Vector3.new(0, 120, 0)), rgb(255, 206, 84), Enum.Material.Neon), false, false)
@@ -273,9 +276,9 @@ function CampView.update(call: number, from: Vector3?)
 	bankLight[2].Transparency = 1 - away * (0.26 + 0.2 * call)
 	for index, ring in bankRings do
 		local s = (now * 0.45 + index / #bankRings) % 1
-		local wide = 30 - 21 * s
-		ring.Size = Vector3.new(0.2 + 0.04 * index, wide, wide)
-		ring.Transparency = 1 - math.sin(s * math.pi) * (0.12 + 0.4 * call)
+		local reach = 14.5 - 11.5 * s
+		ring.Radius, ring.InnerRadius = reach, math.max(0, reach - 1.1)
+		ring.Transparency = 1 - math.sin(s * math.pi) * (0.45 + 0.5 * call)
 	end
 	local lift = 9 + math.abs(math.sin(now * 3)) * 3
 	local size = if call > 0 then 1 else 0.001

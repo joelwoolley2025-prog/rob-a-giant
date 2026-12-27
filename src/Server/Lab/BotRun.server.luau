@@ -1,7 +1,7 @@
 --!strict
 -- Lab only. Referees a bot match:
--- "limp" stands in his palm and never fights back, then stands on his shoulder: it checks the flick and the shake.
--- { bot = "solo" | "crew" | "dash" | "limp", players = n, seconds = s, wakeAt = s?, leaveAt = s?, level = n?, strength = n?, tiers = "1,2"?, dream = key? }
+-- { bot = "solo" | "toddler" | "dash" | "watch" | "dummy" | "golfer", players = n, seconds = s, level = n?, power = n?, stage = n?, act = kind?, koAt = s?, upAt = s?, nightEnds = s?, gift = n?, found = true?, tiers = "1,2"?, dream = key? }
+-- `power` is a Bonker level. `act` makes him do those things in turn ("Slam,Leap"). `upAt` gets him up early. "watch" stands still, for filming; "dummy" stands still and gets hit; "golfer" hits boulders back. `gift` starts them with that many treasures on their head. `koAt` knocks him over then.
 
 local HttpService = game:GetService("HttpService")
 local LogService = game:GetService("LogService")
@@ -19,7 +19,10 @@ workspace:SetAttribute("LabBot", args.bot)
 workspace:SetAttribute("LabTiers", args.tiers)
 
 local Net = require(ReplicatedStorage.Shared.Net)
-local SleepService = require(ServerScriptService.Server.SleepService)
+local GiantBrain = require(ServerScriptService.Server.GiantBrain)
+local LootService = require(ServerScriptService.Server.LootService)
+local LootDefs = require(ReplicatedStorage.Shared.Loot.LootDefs)
+local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 
 local errors: { string } = {}
 LogService.MessageOut:Connect(function(message, kind)
@@ -40,7 +43,20 @@ for _, player in Players:GetPlayers() do
 	end
 	if args.level then
 		player:SetAttribute("Level", args.level)
-		player:SetAttribute("Strength", args.strength or 1)
+	end
+	if args.power then
+		player:SetAttribute("PowerLevel", args.power)
+		player:SetAttribute("Power", Upgrades.effect(Upgrades.list[1], args.power))
+	end
+	if args.found then
+		-- A shelf of finds, to look at the windows with
+		for index, kind in LootDefs.book do
+			if index % 3 ~= 0 and index < 24 then
+				player:SetAttribute("Found_" .. kind, index % 11 + 1)
+			end
+		end
+		player:SetAttribute("Worn", "Signet,Marble")
+		player:SetAttribute("Coins", 5000)
 	end
 	if args.tiers then
 		player:SetAttribute("DashTier", 5)
@@ -49,34 +65,47 @@ end
 if args.dream then
 	ReplicatedStorage:SetAttribute("Dream", args.dream)
 end
-SleepService.onPhase(function(phase, reason)
+GiantBrain.onPhase(function(phase, reason)
 	table.insert(phases, string.format("%ds %s (%s)", os.clock() - began, phase, reason))
 end)
-if args.wakeAt then
-	task.delay(args.wakeAt, SleepService.wake, "test")
+if args.gift then
+	for _, player in Players:GetPlayers() do
+		LootService.gift(player, args.gift)
+	end
 end
-if args.leaveAt then
-	task.delay(args.leaveAt, function()
-		-- Whoever is leading a shared haul drops out.
-		for _, node in ReplicatedStorage.Loot:GetChildren() do
-			local ids = string.split(node:GetAttribute("Carriers") :: string, ",")
-			if #ids > 1 and string.sub(ids[2], 1, 1) ~= "g" then
-				local lead = Players:GetPlayerByUserId(tonumber(ids[1]) :: number)
-				if lead then
-					table.insert(phases, string.format("%ds %s left while leading %s", os.clock() - began, lead.Name, node.Name))
-					lead:Kick("Lab")
-					return
-				end
+if args.stage then
+	GiantBrain.setStage(args.stage)
+end
+if args.nightEnds then
+	-- The next knockout is the last of the night, and he gets up from it early.
+	GiantBrain.lastRound()
+	task.delay(args.nightEnds, GiantBrain.getUp)
+end
+if args.koAt then
+	task.delay(args.koAt, GiantBrain.knockOver)
+end
+if args.upAt then
+	task.delay(args.upAt, GiantBrain.getUp)
+end
+if args.act then
+	local acts = string.split(args.act, ",")
+	local turn = 1
+	local last = ""
+	task.spawn(function()
+		while true do
+			local act = string.split(string.split(ReplicatedStorage:GetAttribute("GiantCycle") :: string? or "", "|")[5] or "", ",")[1]
+			if act ~= last and act == acts[turn] then
+				turn = turn % #acts + 1
 			end
+			last = act
+			GiantBrain.force(acts[turn])
+			task.wait(0.1)
 		end
-		table.insert(phases, "nobody was sharing a haul when a leaver was wanted")
 	end)
 end
 
-local loudest = 0
 while os.clock() - began < args.seconds do
 	task.wait(0.25)
-	loudest = math.max(loudest, if SleepService.phase() == "Awake" then 0 else ReplicatedStorage:GetAttribute("Noise") :: number)
 end
 
 local reports = {}
@@ -89,6 +118,9 @@ local waited = os.clock()
 while #reports < expected and os.clock() - waited < 5 do
 	task.wait(0.1)
 end
-StudioTestService:EndTest(HttpService:JSONEncode({
-	plan = args.bot, phases = phases, loudest = loudest, serverErrors = errors, reports = reports,
-}))
+local result = HttpService:JSONEncode({
+	plan = args.bot, phases = phases, serverErrors = errors, reports = reports,
+})
+print("LABRESULT " .. result) -- the output window keeps it, whatever happens to the return value
+task.wait(0.3)
+StudioTestService:EndTest(result)

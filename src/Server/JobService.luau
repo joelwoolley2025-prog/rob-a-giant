@@ -5,11 +5,12 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Boosts = require(ReplicatedStorage.Shared.Boosts)
 local Config = require(ReplicatedStorage.Shared.Config)
+local GiantBrain = require(script.Parent.GiantBrain)
 local Jobs = require(ReplicatedStorage.Shared.Jobs)
 local Levels = require(ReplicatedStorage.Shared.Levels)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PlayerState = require(script.Parent.PlayerState)
-local SleepService = require(script.Parent.SleepService)
+local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 
 local J = Config.jobs
 
@@ -26,21 +27,23 @@ local function deal(player: Player)
 	end
 end
 
-function JobService.report(player: Player, what: string, amount: number)
+-- `best` is for jobs about how much at once: the count is the highest so far, not a running total.
+function JobService.report(player: Player, what: string, amount: number, best: boolean?)
 	local finished, open = false, 0
 	for index = 1, J.count do
 		local job, done, goal = Jobs.read(player, index)
 		if not job then
 			continue
 		end
-		if job.key == what and done < goal then
-			done = math.min(goal, done + amount)
+		local reached = if best then math.max(done, amount) else done + amount
+		if job.key == what and done < goal and reached > done then
+			done = math.min(goal, reached)
 			player:SetAttribute("Job" .. index, Jobs.pack(job.key, done, goal))
 			local coins, xp = 0, 0
 			if done >= goal then
 				finished = true
 				local need = Levels.need(Levels.of(player))
-				coins, xp = math.round(need * J.coins), math.round(need * J.xp)
+				coins, xp = math.round(Upgrades.wage(player) * J.coins), math.round(need * J.xp)
 				PlayerState.pay(player, coins)
 				PlayerState.addXp(player, xp)
 			end
@@ -70,12 +73,10 @@ function JobService.start()
 	for _, player in Players:GetPlayers() do
 		task.spawn(added, player)
 	end
-	SleepService.onPhase(function(phase)
-		if phase == "Asleep" and SleepService.sleptFor() < 1 then
-			for _, player in Players:GetPlayers() do
-				if player:GetAttribute("Loaded") then
-					deal(player)
-				end
+	GiantBrain.onNight(function()
+		for _, player in Players:GetPlayers() do
+			if player:GetAttribute("Loaded") then
+				deal(player)
 			end
 		end
 	end)

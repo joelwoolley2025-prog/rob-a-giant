@@ -1,5 +1,5 @@
 --!strict
--- Every kind of loot. Weight is in "people of starting strength".
+-- Every kind of loot.
 -- `size` is the space it takes up lying where it is found: X and Z on the surface, Y sticking out of it.
 
 local Levels = require(script.Parent.Parent.Levels)
@@ -7,32 +7,27 @@ local Variants = require(script.Parent.Variants)
 
 export type LootDef = {
 	name: string,
-	zone: string, -- where it is found, which decides the level you need
-	level: number,
+	zone: string, -- where it is found
 	size: Vector3,
 	rarity: string, -- a key of Look.RARITY
-	weight: number,
 	value: number,
 	xp: number,
-	tough: number, -- pry progress needed; a perfect release gives 2
-	window: number, -- how forgiving the timing is; 1 is normal
+	tough: number, -- bonk power needed to crack it loose
 	odds: number, -- share of the spots in its zone
-	awakeOnly: boolean?, -- only comes loose while the giant is standing
 	proud: number, -- how far its middle sits off the surface while stuck, as a share of its height
 }
 
-local TOUGH = { Common = 2, Uncommon = 3, Rare = 4, Epic = 5, Legendary = 6, Mythic = 8 }
-local WINDOW = { Common = 1.15, Uncommon = 1, Rare = 0.86, Epic = 0.74, Legendary = 0.64, Mythic = 0.56 }
+local TOUGH = { Common = 1, Uncommon = 1.3, Rare = 1.8, Epic = 2.4, Legendary = 3.4, Mythic = 7 }
 local ODDS = { Common = 6, Uncommon = 4, Rare = 2.4, Epic = 1.1, Legendary = 0.5, Mythic = 0 }
 local XP = { Common = 1, Uncommon = 1.25, Rare = 1.7, Epic = 2.6, Legendary = 4.5, Mythic = 12 }
 
 local defs: { [string]: LootDef } = {}
 
-local function loot(kind: string, zone: string, name: string, rarity: string, size: Vector3, weight: number, value: number): LootDef
+local function loot(kind: string, zone: string, name: string, rarity: string, size: Vector3, value: number): LootDef
 	local where = Levels.zone(zone)
 	local def: LootDef = {
-		name = name, zone = zone, level = where.level, rarity = rarity, size = size, weight = weight, value = value,
-		xp = math.round(where.xp * (XP :: any)[rarity]), tough = (TOUGH :: any)[rarity], window = (WINDOW :: any)[rarity],
+		name = name, zone = zone, rarity = rarity, size = size, value = value,
+		xp = math.round(where.xp * (XP :: any)[rarity]), tough = where.tough * (TOUGH :: any)[rarity],
 		odds = (ODDS :: any)[rarity], proud = 0.36,
 	}
 	defs[kind] = def
@@ -40,65 +35,64 @@ local function loot(kind: string, zone: string, name: string, rarity: string, si
 end
 
 -- Hands: what it dropped, or was fiddling with
-loot("Coin", "Hand", "Giant's Coin", "Common", Vector3.new(6.4, 2.4, 6.4), 1, 30)
-loot("Thimble", "Hand", "Thimble", "Common", Vector3.new(6, 4.3, 6), 1, 35)
-loot("Button", "Hand", "Loose Button", "Common", Vector3.new(7, 1.8, 7), 1, 40)
-loot("Marble", "Hand", "Lucky Marble", "Uncommon", Vector3.new(6, 6, 6), 1, 70)
-loot("Signet", "Hand", "Signet Ring", "Rare", Vector3.new(8.6, 10.6, 7.2), 1.5, 130)
-loot("Pearl", "Hand", "Lost Pearl", "Epic", Vector3.new(6.4, 6.4, 6.4), 1.5, 260)
+loot("Coin", "Hand", "Giant's Coin", "Common", Vector3.new(6.4, 2.4, 6.4), 30)
+loot("Thimble", "Hand", "Thimble", "Common", Vector3.new(6, 4.3, 6), 35)
+loot("Button", "Hand", "Loose Button", "Common", Vector3.new(7, 1.8, 7), 40)
+loot("Marble", "Hand", "Lucky Marble", "Uncommon", Vector3.new(6, 6, 6), 70)
+loot("Signet", "Hand", "Signet Ring", "Rare", Vector3.new(8.6, 10.6, 7.2), 130)
+loot("Pearl", "Hand", "Lost Pearl", "Epic", Vector3.new(6.4, 6.4, 6.4), 260)
 
 -- Boots
-loot("Florin", "Boot", "Silver Florin", "Common", Vector3.new(7.2, 2.7, 7.2), 1, 85)
-loot("Buckle", "Boot", "Boot Buckle", "Common", Vector3.new(9.5, 3.6, 11.2), 1.5, 90)
-loot("Sock", "Boot", "Stinky Sock", "Uncommon", Vector3.new(4.4, 9.8, 9.9), 1, 130)
-loot("Domino", "Boot", "Lost Domino", "Uncommon", Vector3.new(7, 3.4, 11.7), 1.5, 150)
-loot("Boat", "Boot", "Toy Boat", "Rare", Vector3.new(9.6, 11.6, 6.6), 2, 260)
-loot("Pouch", "Boot", "Hidden Purse", "Epic", Vector3.new(6.2, 6.6, 6), 2, 480)
-loot("Topaz", "Boot", "Heel Topaz", "Legendary", Vector3.new(9.5, 9.3, 6.4), 2.5, 950)
+loot("Florin", "Boot", "Silver Florin", "Common", Vector3.new(7.2, 2.7, 7.2), 85)
+loot("Buckle", "Boot", "Boot Buckle", "Common", Vector3.new(9.5, 3.6, 11.2), 90)
+loot("Sock", "Boot", "Stinky Sock", "Uncommon", Vector3.new(4.4, 9.8, 9.9), 130)
+loot("Domino", "Boot", "Lost Domino", "Uncommon", Vector3.new(7, 3.4, 11.7), 150)
+loot("Boat", "Boot", "Toy Boat", "Rare", Vector3.new(9.6, 11.6, 6.6), 260)
+loot("Pouch", "Boot", "Hidden Purse", "Epic", Vector3.new(6.2, 6.6, 6), 480)
+loot("Topaz", "Boot", "Heel Topaz", "Legendary", Vector3.new(9.5, 9.3, 6.4), 950)
 
 -- Belt
-loot("Keys", "Belt", "Giant's Keys", "Common", Vector3.new(9.9, 3, 10.5), 2, 270)
-loot("Canteen", "Belt", "Water Canteen", "Uncommon", Vector3.new(8.8, 5.6, 9.6), 2, 380)
-loot("Spyglass", "Belt", "Spyglass", "Rare", Vector3.new(5, 5, 12.8), 2.5, 640)
-loot("BeltBuckle", "Belt", "Belt Medallion", "Epic", Vector3.new(15, 7, 11.5), 3, 1250)
-loot("Emerald", "Belt", "Belt Emerald", "Legendary", Vector3.new(10.2, 10, 6.9), 3, 2500)
+loot("Keys", "Belt", "Giant's Keys", "Common", Vector3.new(9.9, 3, 10.5), 270)
+loot("Canteen", "Belt", "Water Canteen", "Uncommon", Vector3.new(8.8, 5.6, 9.6), 380)
+loot("Spyglass", "Belt", "Spyglass", "Rare", Vector3.new(5, 5, 12.8), 640)
+loot("BeltBuckle", "Belt", "Belt Medallion", "Epic", Vector3.new(15, 7, 11.5), 1250)
+loot("Emerald", "Belt", "Belt Emerald", "Legendary", Vector3.new(10.2, 10, 6.9), 2500)
 
 -- Pockets
-loot("Toffee", "Pocket", "Pocket Toffee", "Common", Vector3.new(4.2, 4.3, 13), 2, 720)
-loot("Compass", "Pocket", "Brass Compass", "Uncommon", Vector3.new(9, 4, 7), 2.5, 1000)
-loot("Watch", "Pocket", "Pocket Watch", "Rare", Vector3.new(8.6, 6, 11), 3, 1700)
-loot("MusicBox", "Pocket", "Music Box", "Epic", Vector3.new(7.3, 10, 9.7), 3.5, 3200)
-loot("Amethyst", "Pocket", "Secret Amethyst", "Legendary", Vector3.new(10.6, 10.4, 7.1), 3.5, 6400)
+loot("Toffee", "Pocket", "Pocket Toffee", "Common", Vector3.new(4.2, 4.3, 13), 720)
+loot("Compass", "Pocket", "Brass Compass", "Uncommon", Vector3.new(9, 4, 7), 1000)
+loot("Watch", "Pocket", "Pocket Watch", "Rare", Vector3.new(8.6, 6, 11), 1700)
+loot("MusicBox", "Pocket", "Music Box", "Epic", Vector3.new(7.3, 10, 9.7), 3200)
+loot("Amethyst", "Pocket", "Secret Amethyst", "Legendary", Vector3.new(10.6, 10.4, 7.1), 6400)
 
 -- Beard Forest: whatever it had for dinner, and whoever moved in since
-loot("Fork", "Beard", "Lost Fork", "Common", Vector3.new(4.5, 3.2, 15.5), 2.5, 1900)
-loot("Bead", "Beard", "Beard Bead", "Common", Vector3.new(5.6, 6.3, 5.6), 2, 1800)
-loot("Drumstick", "Beard", "Old Drumstick", "Uncommon", Vector3.new(9.4, 10.3, 9), 3, 2600)
-loot("Nest", "Beard", "Cosy Nest", "Rare", Vector3.new(12.6, 8.3, 11.4), 3.5, 4300)
-loot("Comb", "Beard", "Beard Comb", "Epic", Vector3.new(12.4, 3.7, 14.2), 4, 8200)
-loot("Brooch", "Beard", "Sunflower Brooch", "Legendary", Vector3.new(9.8, 3.8, 10), 4, 16000)
+loot("Fork", "Beard", "Lost Fork", "Common", Vector3.new(4.5, 3.2, 15.5), 1900)
+loot("Bead", "Beard", "Beard Bead", "Common", Vector3.new(5.6, 6.3, 5.6), 1800)
+loot("Drumstick", "Beard", "Old Drumstick", "Uncommon", Vector3.new(9.4, 10.3, 9), 2600)
+loot("Nest", "Beard", "Cosy Nest", "Rare", Vector3.new(12.6, 8.3, 11.4), 4300)
+loot("Comb", "Beard", "Beard Comb", "Epic", Vector3.new(12.4, 3.7, 14.2), 8200)
+loot("Brooch", "Beard", "Sunflower Brooch", "Legendary", Vector3.new(9.8, 3.8, 10), 16000)
 
 -- Ear Caves
-loot("Candle", "Ear", "Earwax Candle", "Common", Vector3.new(8, 10.8, 8), 3, 4600)
-loot("Harmonica", "Ear", "Harmonica", "Uncommon", Vector3.new(11, 6.1, 8.1), 3.5, 6500)
-loot("Glasses", "Ear", "Reading Glasses", "Rare", Vector3.new(15.5, 8, 7), 4, 11000)
-loot("Tooth", "Ear", "Gold Tooth", "Epic", Vector3.new(8.4, 9.7, 8.4), 5, 21000)
-loot("MoonRing", "Ear", "Moon Ring", "Epic", Vector3.new(9.4, 11.6, 7.9), 4.5, 19000)
-loot("Earring", "Ear", "Sapphire Earring", "Legendary", Vector3.new(9.4, 3.1, 14.5), 5, 40000)
+loot("Candle", "Ear", "Earwax Candle", "Common", Vector3.new(8, 10.8, 8), 4600)
+loot("Harmonica", "Ear", "Harmonica", "Uncommon", Vector3.new(11, 6.1, 8.1), 6500)
+loot("Glasses", "Ear", "Reading Glasses", "Rare", Vector3.new(15.5, 8, 7), 11000)
+loot("Tooth", "Ear", "Gold Tooth", "Epic", Vector3.new(8.4, 9.7, 8.4), 21000)
+loot("MoonRing", "Ear", "Moon Ring", "Epic", Vector3.new(9.4, 11.6, 7.9), 19000)
+loot("Earring", "Ear", "Sapphire Earring", "Legendary", Vector3.new(9.4, 3.1, 14.5), 40000)
 
 -- The Crown
-loot("Sapphire", "Crown", "Crown Sapphire", "Rare", Vector3.new(11, 10.8, 7.4), 4.5, 26000)
-loot("SilverGoblet", "Crown", "Silver Goblet", "Rare", Vector3.new(10.6, 11.5, 10.5), 4.5, 28000)
-loot("Goblet", "Crown", "King's Goblet", "Epic", Vector3.new(11.5, 12.5, 11.4), 5, 48000)
-loot("Gem", "Crown", "Crown Ruby", "Legendary", Vector3.new(12, 11.8, 8), 5.5, 90000)
-loot("Sceptre", "Crown", "Royal Sceptre", "Legendary", Vector3.new(9.4, 5.8, 18.8), 5.5, 105000)
+loot("Sapphire", "Crown", "Crown Sapphire", "Rare", Vector3.new(11, 10.8, 7.4), 26000)
+loot("SilverGoblet", "Crown", "Silver Goblet", "Rare", Vector3.new(10.6, 11.5, 10.5), 28000)
+loot("Goblet", "Crown", "King's Goblet", "Epic", Vector3.new(11.5, 12.5, 11.4), 48000)
+loot("Gem", "Crown", "Crown Ruby", "Legendary", Vector3.new(12, 11.8, 8), 90000)
+loot("Sceptre", "Crown", "Royal Sceptre", "Legendary", Vector3.new(9.4, 5.8, 18.8), 105000)
 
 -- The one everyone can see from the camp
-local jewel = loot("Jewel", "Crown", "The Crown Jewel", "Mythic", Vector3.new(18, 13.6, 17.9), 7, 500000)
-jewel.awakeOnly, jewel.level = true, Levels.JEWEL
+loot("Jewel", "Crown", "The Crown Jewel", "Mythic", Vector3.new(18, 13.6, 17.9), 500000)
 
--- Falls out of its pockets when it stands up. Anyone can pick it up; its value grows with the robber who banks it.
-local change = loot("Change", "Hand", "Pocket Change", "Common", Vector3.new(5.6, 2.1, 5.6), 1, 60)
+-- Shaken out of his pockets in a fight. Its value grows with the robber who banks it.
+local change = loot("Change", "Hand", "Pocket Change", "Common", Vector3.new(5.6, 2.1, 5.6), 60)
 change.odds = 0
 
 -- Flat pieces lie on top of the cloth or hair instead of being half buried in it.
@@ -108,7 +102,7 @@ end
 defs.Watch.proud, defs.Earring.proud, defs.Bead.proud, defs.Comb.proud = 0.6, 0.6, 0.75, 1.1
 
 -- The very first piece is as kind as it gets.
-defs.Coin.tough, defs.Coin.window, defs.Coin.xp = 1, 1.4, 15
+defs.Coin.tough, defs.Coin.xp = 1, 8
 
 local LootDefs = { all = defs }
 
@@ -135,16 +129,18 @@ function LootDefs.inZone(zone: string): { string }
 	return list
 end
 
--- Something for an empty spot: mostly ordinary, now and then a treasure.
-function LootDefs.pick(zone: string, random: Random): string
+-- Something for an empty spot: mostly ordinary, now and then a treasure. `luck` makes the good things likelier.
+function LootDefs.pick(zone: string, random: Random, luck: number): string
 	local list = LootDefs.inZone(zone)
 	local total = 0
-	for _, kind in list do
-		total += defs[kind].odds
+	local odds = {}
+	for index, kind in list do
+		odds[index] = defs[kind].odds * (if defs[kind].odds < 3 then luck else 1)
+		total += odds[index]
 	end
 	local at = random:NextNumber() * total
-	for _, kind in list do
-		at -= defs[kind].odds
+	for index, kind in list do
+		at -= odds[index]
 		if at < 0 then
 			return kind
 		end
@@ -158,15 +154,16 @@ function LootDefs.worth(kind: string, variant: string?): (number, number)
 	return def.value * (if special then special.pay else 1), def.xp * (if special then special.xp else 1)
 end
 
--- Pocket change is worth picking up at any level.
-function LootDefs.change(level: number): (number, number)
-	local zone = Levels.best(level)
+-- Pocket change is worth picking up however strong you are.
+function LootDefs.change(power: number): (number, number)
+	local zone = Levels.reach(power)
 	return defs[LootDefs.inZone(zone.key)[1]].value, zone.xp
 end
 
-function LootDefs.weight(kind: string, variant: string?): number
+-- How much bonking it takes to crack this very piece.
+function LootDefs.tough(kind: string, variant: string?): number
 	local special = Variants.get(variant)
-	return defs[kind].weight * (if special then special.weight else 1)
+	return defs[kind].tough * (if special then special.tough else 1)
 end
 
 return LootDefs

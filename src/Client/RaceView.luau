@@ -1,5 +1,5 @@
 --!strict
--- The race, the dream and the to-do list as everyone sees them: who is ahead, who wears the crown, and what tonight is like.
+-- The race, tonight's twist and the to-do list as everyone sees them: who is ahead, who wears the crown, and what tonight is like.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -117,7 +117,7 @@ function RaceView.update(dt: number)
 	for index = 1, math.min(5, #list) do
 		table.insert(lines, string.format("%d. %s  %d", index, list[index].player.DisplayName, list[index].points))
 	end
-	CampView.standings(if #lines > 0 then table.concat(lines, "\n") else "Nobody yet.\nBank something!")
+	CampView.standings(if #lines > 0 then table.concat(lines, "\n") else "Nobody yet.\nBonk something!")
 end
 
 local function announce()
@@ -169,7 +169,8 @@ local reactions: { [string]: (any) -> () } = {
 					Hud.toast(job.prop, words, string.format("+%s coins  +%s XP", Look.short(data.coins), Look.short(data.xp)), Look.RARITY.Uncommon, 5)
 					Fx.play("purse", 1.1, 0.8)
 					Fx.chime(3, 4)
-				else
+				elseif data.goal <= 6 or math.floor(data.done * 4 / data.goal) > math.floor((data.done - 1) * 4 / data.goal) then
+					-- Long jobs only speak up every quarter of the way
 					Hud.toast(job.prop, words, string.format("%d of %d", data.done, data.goal), Look.RARITY.Common, 2)
 				end
 			end
@@ -180,10 +181,6 @@ local reactions: { [string]: (any) -> () } = {
 		Hud.popup("ALL JOBS DONE!", Hud.GOLD, 74)
 		Hud.toast("Jewel", "Master Thief Kit", string.format("Every boost for %d minutes", data.minutes), Look.RARITY.Mythic, 6)
 		Fx.play("win", 1, 1)
-	end,
-	escaped = function(data)
-		task.wait(0.6)
-		Hud.toast("Button", "Slipped his grip!", string.format("+%s coins  +%s XP", Look.short(data.coins), Look.short(data.xp)), Look.RARITY.Rare, 4)
 	end,
 }
 

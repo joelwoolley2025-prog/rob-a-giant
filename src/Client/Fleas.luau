@@ -105,7 +105,7 @@ function Fleas.step(dt: number)
 		local awake = clock - born >= F.wakes
 		if mine and not swarm.warned then
 			swarm.warned = true
-			Hud.popup("FLEAS! RUN!", Hud.CORAL, 58)
+			Hud.popup("FLEAS! BONK THEM!", Hud.CORAL, 50)
 			Fx.play("squeak", 1.7, 0.8)
 			Fx.play("bell", 1.6, 0.6)
 		end
@@ -114,6 +114,16 @@ function Fleas.step(dt: number)
 			if mine then
 				Fx.play("doll", 1.7, 0.7)
 			end
+		end
+
+		-- Squashed: whichever is nearest its victim goes pop.
+		local left = node:GetAttribute("Count") :: number
+		while #swarm.fleas > left and #swarm.fleas > 0 do
+			local flat = table.remove(swarm.fleas) :: Flea
+			Juice.burst("star", flat.part.Position, 12)
+			Juice.burst("splash", flat.part.Position, 10)
+			Fx.play("squeak", 0.6, 0.8)
+			flat.part:Destroy()
 		end
 
 		local flying = root ~= nil and root.AssemblyLinearVelocity.Y < -4 and mine and mover.mode == "Glide"
@@ -135,9 +145,8 @@ function Fleas.step(dt: number)
 				if mine and gap.Magnitude > F.losesYou then
 					swarm.lost = true
 					Hud.popup("You lost the fleas!", Hud.GOLD, 36)
-				elseif mine and gap.Magnitude < F.bite and mover.mode ~= "Down" then
+				elseif mine and gap.Magnitude < F.bite and mover.mode ~= "Down" and mover:hurt("flea", flea.at) then
 					swarm.lost = true
-					mover:knockDown("flea")
 					Fx.play("squeak", 0.8, 1)
 				end
 			end
@@ -159,6 +168,21 @@ function Fleas.step(dt: number)
 			flea.part.Transparency = if swarm.lost then 1 else 0
 		end
 	end
+end
+
+-- The ones close enough to bonk.
+function Fleas.near(from: Vector3, reach: number): { { id: string, part: BasePart } }
+	local list = {}
+	for node, swarm in swarms do
+		if swarm.hunting and not swarm.lost then
+			for _, flea in swarm.fleas do
+				if (flea.at - from).Magnitude < reach * 0.6 then
+					table.insert(list, { id = node.Name, part = flea.part })
+				end
+			end
+		end
+	end
+	return list
 end
 
 -- Whether this player should be running right now.

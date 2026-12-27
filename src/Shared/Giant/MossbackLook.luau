@@ -104,7 +104,7 @@ for _, side in { -1, 1 } do
 	end
 end
 local nose = add("blob", "Head", Vector3.new(23, 19, 21), CFrame.new(0, 28.5, -34.5), NOSE)
-nose.shadow = true
+nose.shadow, nose.tag = true, "Nose"
 add("blob", "Head", Vector3.new(6, 4, 3), CFrame.new(-4.5, 33.5, -43.2) * deg(0, 0, 24), rgb(255, 190, 160))
 add("blob", "Head", Vector3.new(15, 6, 5), CFrame.new(0, 8.5, -38), rgb(92, 34, 48)).tag = "Mouth"
 add("blob", "Head", Vector3.new(8, 3, 3), CFrame.new(0, 6.8, -39.4), rgb(244, 122, 130)).tag = "Tongue"

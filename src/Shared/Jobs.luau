@@ -12,14 +12,17 @@ export type Job = {
 }
 
 local list: { Job } = {
-	{ key = "bank", text = "Bank %d treasures", least = 3, most = 7, level = 1, prop = "Coin" },
-	{ key = "perfect", text = "Pull off %d PERFECT pries", least = 3, most = 8, level = 1, prop = "Thimble" },
-	{ key = "rare", text = "Bank %d Rare or better", one = "Bank a Rare or better", least = 1, most = 3, level = 2, prop = "Signet" },
-	{ key = "awake", text = "Bank %d while he's awake", one = "Bank one while he's awake", least = 1, most = 2, level = 2, prop = "Drumstick" },
-	{ key = "dodge", text = "Dodge %d boulders", one = "Dodge a boulder", least = 1, most = 4, level = 1, prop = "Marble" },
-	{ key = "escape", text = "Wriggle out of his fist", least = 1, most = 1, level = 1, prop = "Button" },
-	{ key = "heave", text = "Land %d HEAVEs", least = 4, most = 12, level = 4, prop = "Boat" },
+	{ key = "bank", text = "Bank %d treasures", least = 8, most = 20, level = 1, prop = "Coin" },
+	{ key = "bonk", text = "Bonk him %d times", least = 60, most = 150, level = 1, prop = "Drumstick" },
+	{ key = "perfect", text = "Land %d PERFECT bonks", least = 12, most = 40, level = 1, prop = "Thimble" },
+	{ key = "chain", text = "Make a chain of %d", least = 10, most = 25, level = 1, prop = "Keys" },
+	{ key = "nose", text = "Bonk his nose %d times", one = "Bonk him on the NOSE", least = 3, most = 10, level = 1, prop = "Bead" },
+	{ key = "return", text = "Bonk back %d boulders", one = "Bonk a boulder back at him", least = 1, most = 5, level = 1, prop = "Marble" },
+	{ key = "stack", text = "Bank a stack of %d", least = 3, most = 7, level = 1, prop = "Pouch" },
+	{ key = "rare", text = "Bank %d Rare or better", one = "Bank a Rare or better", least = 1, most = 5, level = 2, prop = "Signet" },
+	{ key = "awake", text = "Bank %d while he's up", one = "Bank one while he's up", least = 2, most = 6, level = 2, prop = "Watch" },
 	{ key = "special", text = "Bank %d glowing treasures", one = "Bank a glowing treasure", least = 1, most = 2, level = 3, prop = "Amethyst" },
+	{ key = "knockout", text = "Help knock him out %d times", one = "Help knock him out", least = 2, most = 4, level = 1, prop = "BeltBuckle" },
 	{ key = "dash", text = "Finish %d Dream Dashes", one = "Finish a Dream Dash", least = 1, most = 2, level = 1, prop = "MoonRing" },
 }
 

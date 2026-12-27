@@ -196,17 +196,15 @@ local function fade(track: AudioPlayer, volume: number, seconds: number)
 	TweenService:Create(track, TweenInfo.new(seconds), { Volume = volume }):Play()
 end
 
--- Calm while it sleeps, thin and muffled while it stirs, drums while it stands. `hush` is the beat of silence.
-function Fx.music(phase: string, hush: boolean)
-	local want = if hush then "hush" else phase
+-- The happy tunes nearly all the time, thin and muffled while he comes round, drums once he is furious.
+function Fx.music(phase: string)
+	local want = phase
 	if want == mood then
 		return
 	end
 	local before = mood
 	mood = want
-	if want == "hush" then
-		fade(calm, 0, 0.25)
-	elseif want == "Awake" then
+	if want == "Furious" then
 		calm.Volume = 0
 		drums.TimePosition = 0
 		drums.Volume = 0.75
@@ -216,8 +214,16 @@ function Fx.music(phase: string, hush: boolean)
 		if not calm.IsPlaying then
 			calm:Play()
 		end
-		fade(calm, if want == "Stirring" then CALM * 0.7 else CALM, if before == "Awake" then 4 else 1.5)
+		fade(calm, if want == "Stirring" then CALM * 0.7 else CALM, if before == "Furious" then 3 else 1)
 		TweenService:Create(muffle, TweenInfo.new(1.2), { Frequency = if want == "Stirring" then 480 else 22000 }):Play()
+	end
+end
+
+-- A little quicker while the clock is running
+function Fx.hurry(on: boolean)
+	local speed = if on then 1.1 else 1
+	if calm.PlaybackSpeed ~= speed then
+		calm.PlaybackSpeed = speed
 	end
 end
 

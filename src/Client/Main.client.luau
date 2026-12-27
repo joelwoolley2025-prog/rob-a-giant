@@ -17,22 +17,24 @@ local RunService = game:GetService("RunService")
 
 local Client = ReplicatedStorage.Client
 local Shared = ReplicatedStorage.Shared
+local Bonk = require(Client.Bonk)
+local Bonkers = require(Client.Bonkers)
 local CampView = require(Client.CampView)
+local Config = require(Shared.Config)
+local Dangers = require(Client.Dangers)
 local DashView = require(Client.DashView)
-local Dreams = require(Shared.Dreams)
 local Fleas = require(Client.Fleas)
 local Fx = require(Client.Fx)
 local GiantBody = require(Client.GiantBody)
 local GiantCycle = require(Shared.Giant.GiantCycle)
 local GiantFace = require(Client.GiantFace)
 local GiantPose = require(Shared.Giant.GiantPose)
-local Grab = require(Client.Grab)
+local GiantTypes = require(Shared.Giant.GiantTypes)
 local Hud = require(Client.Hud)
-local Hunt = require(Client.Hunt)
 local Interact = require(Client.Interact)
 local Island = require(Shared.Island)
+local Juice = require(Client.Juice)
 local Levels = require(Shared.Levels)
-local LootDefs = require(Shared.Loot.LootDefs)
 local LootView = require(Client.LootView)
 local Moments = require(Client.Moments)
 local Mossback = require(Shared.Giant.Mossback)
@@ -42,9 +44,9 @@ local Panels = require(Client.Panels)
 local Poses = require(Client.Poses)
 local RaceView = require(Client.RaceView)
 local RemoteRiders = require(Client.RemoteRiders)
+local Sores = require(Client.Sores)
 local Upgrades = require(Shared.Upgrades)
 local World = require(Client.World)
-local ZoneView = require(Client.ZoneView)
 
 local me = Players.LocalPlayer
 local serverNow = function(): number
@@ -61,25 +63,20 @@ Panels.start()
 local loot = LootView.new(body)
 local mover = Mover.new(body, loot)
 local riders = RemoteRiders.new(body)
-local interact = Interact.new(body, loot, mover)
+Bonkers.start()
+Sores.start(body)
+Bonk.start(body, loot, mover)
+Dangers.start(body, mover)
+local interact = Interact.new(loot, mover)
 interact.onPad = Panels.openShop
 interact.onPortal = Panels.openDashes
-Grab.start(body, mover, loot)
-Hunt.start(body, mover)
 DashView.start(mover)
 RaceView.start()
 Moments.start(body, loot, mover)
-mover.onBarred = Moments.barred
 Fleas.start(mover)
-ZoneView.start(body)
 
 if RunService:IsStudio() then
-	_G.RobAGiant = { mover = mover, loot = loot, interact = interact, grab = Grab } -- for the lab bot
-end
-
-local function isUp(): boolean
-	local cycle = GiantCycle.read()
-	return cycle.phase == "Awake" and serverNow() >= cycle.start
+	_G.RobAGiant = { mover = mover, loot = loot, interact = interact, bonk = Bonk, dangers = Dangers } -- for the lab bot
 end
 
 -- Somebody who has played before gets straight back to it: no reveal, no lessons.
@@ -87,7 +84,7 @@ local function veteran(): boolean
 	return (me:GetAttribute("XP") :: number? or 0) > 0 or Levels.of(me) > 1
 end
 
--- The first thing a new player sees: the whole giant and its crown, then down into its palm.
+-- The first thing a new player sees: the whole giant and his crown, then down behind their own back.
 local revealed = false
 local function reveal(behind: CFrame)
 	local camera = workspace.CurrentCamera
@@ -105,13 +102,13 @@ local function reveal(behind: CFrame)
 	end
 	revealed = true
 	local from = CFrame.lookAt(Vector3.new(-84, 92, -262), Vector3.new(-4, 104, -30))
-	local to = CFrame.lookAt(Vector3.new(-66, 112, -214), Vector3.new(-6, 118, -30))
+	local to = CFrame.lookAt(Vector3.new(-40, 60, -226), Vector3.new(-2, 90, -30))
 	camera.CameraType = Enum.CameraType.Scriptable
 	began = os.clock()
-	while os.clock() - began < 3.6 do
+	while os.clock() - began < 2.8 do
 		local t = os.clock() - began
-		local s = math.clamp((t - 1.5) / 2.1, 0, 1)
-		camera.CFrame = from:Lerp(to, t / 3.6):Lerp(behind, s * s * (3 - 2 * s))
+		local s = math.clamp((t - 1.1) / 1.7, 0, 1)
+		camera.CFrame = from:Lerp(to, t / 2.8):Lerp(behind, s * s * (3 - 2 * s))
 		RunService.PreRender:Wait()
 	end
 	camera.CameraType = Enum.CameraType.Custom
@@ -127,21 +124,11 @@ local function spawnIn()
 	local character = me.Character or me.CharacterAdded:Wait()
 	character:WaitForChild("HumanoidRootPart")
 	character:WaitForChild("Humanoid")
-	mover:step(0, isUp())
-	if GiantCycle.read().phase == "Awake" then
-		mover:place(Island.CAMP_SPAWN)
-	else
-		-- Start in the open palm, looking up at the whole giant and its crown.
-		local spot = Mossback.spawnAt
-		local at = body.bones[spot.bone] * spot.at + Vector3.new(0, 3.2, 0)
-		local crown = body.bones.Head * Vector3.new(0, 66, 0)
-		local flat = (crown - at) * Vector3.new(1, 0, 1)
-		at += flat.Unit:Cross(Vector3.yAxis) * 4.5 -- a step to the right, so you aren't standing in front of the coin
-		mover:place(CFrame.lookAlong(at, flat.Unit))
-		-- Low enough to keep the crown in frame.
-		local eye = at - flat.Unit * 12.5 + Vector3.new(0, 1.5, 0)
-		reveal(CFrame.lookAt(eye, eye + flat.Unit * 40 + Vector3.new(0, 1.5, 0)))
-	end
+	mover:step(0, false)
+	mover:place(Island.CAMP_SPAWN)
+	-- At the edge of the camp, looking straight at him.
+	local eye = Island.CAMP_SPAWN * CFrame.new(0, 4.5, 13)
+	reveal(CFrame.lookAt(eye.Position, Vector3.new(0, 40, -40)))
 end
 me.CharacterAdded:Connect(function()
 	task.wait()
@@ -156,116 +143,94 @@ mover.onDown = function(why)
 		mover:place(Island.CAMP_SPAWN)
 	elseif why == "splash" then
 		Hud.popup("SPLASH!", Color3.fromRGB(150, 226, 255), 50)
-	elseif why == "stomp" then
-		Hud.popup("SQUASHED!", Hud.CORAL, 56)
-	elseif why == "boulder" then
-		Hud.popup("BONKED!", Hud.CORAL, 66)
-	elseif why == "flick" then
-		return
 	elseif why == "flea" then
 		Hud.popup("CHOMP!", Hud.CORAL, 66)
 	else
-		Hud.popup("SPLAT!", Hud.CORAL, 56)
+		Hud.popup((Dangers.NAMES :: any)[why] or "SPLAT!", Hud.CORAL, 66)
+	end
+	if why ~= "return" and why ~= "splash" then
+		Bonk.reset()
+	end
+end
+mover.onShrug = function()
+	Hud.popup("SHRUGGED IT OFF!", Color3.fromRGB(140, 170, 255), 50)
+	Fx.play("bell", 1.8, 0.8)
+	local root = mover.root
+	if root then
+		Juice.ring(root.Position, Vector3.yAxis, 26, Color3.fromRGB(140, 170, 255), 0.5)
+		Juice.burst("star", root.Position, 14)
 	end
 end
 
 RunService.PreSimulation:Connect(function(dt)
 	local cycle, now = GiantCycle.read(), serverNow()
-	Grab.fingers(cycle, now)
 	body:apply(GiantPose.evaluate(Mossback, cycle, now))
-	mover:step(dt, isUp())
-	Grab.step(cycle, now)
+	mover:step(dt, cycle.phase == "Awake")
+	if mover.boing then
+		World.boing(mover.boing)
+		mover.boing = nil
+	end
 	DashView.step()
 	riders:send(dt, mover:bone())
 	Fleas.step(dt)
 
-	local carriers = loot:carriers()
 	for _, player in Players:GetPlayers() do
-		local mode = if carriers[tostring(player.UserId)] then "Carry" else ""
+		local mode = if loot:carrying(player) then "Carry" else ""
 		if player == me then
 			if mover.mode ~= "Free" then
 				mode = mover.mode
-			elseif interact.pryView then
-				mode = "Pry"
+			elseif os.clock() < mover.dodgeUntil then
+				mode = "Dodge"
 			end
 		end
-		Poses.step(player, mode, dt, loot.pryGlow)
+		Poses.step(player, mode, dt, Bonkers.swinging(player))
 	end
 end)
 
-local STRENGTH = Upgrades.list[1]
-
--- The first of the open zones this player has never robbed, highest first.
-local function freshZone(): Levels.Zone?
-	local level = Levels.of(me)
-	for index = #Levels.zones, 2, -1 do
-		local zone = Levels.zones[index]
-		if zone.level <= level then
-			for _, kind in LootDefs.inZone(zone.key) do
-				if me:GetAttribute("Found_" .. kind) then
-					return nil
-				end
-			end
-			return zone
-		end
-	end
-	return nil
-end
+local BONKER = Upgrades.list[1]
 
 -- One short line, only when there is something worth saying.
-local function helpLine(phase: string): string
-	local held = loot:mine()
+local function helpLine(cycle: GiantTypes.Cycle): string
+	local _, load, count = loot:mine()
 	local coins = me:GetAttribute("Coins") :: number? or 0
+	local new = Moments.banked < 6 and Levels.of(me) < 4
 	if not me:GetAttribute("Loaded") then
 		return "Fetching your treasure..."
 	elseif DashView.on then
 		return ""
-	elseif Fleas.chasing() then
-		return if mover.mode == "Glide" then "Keep going! They can't enter the camp" else "Fleas! Jump, glide, get to the light!"
-	elseif phase == "Awake" then
-		return ""
-	elseif phase == "Stirring" and (mover:bone() == "HandL" or mover:bone() == "HandR") then
-		return "Get off his hand before he wakes!"
 	elseif me:GetAttribute("Unsaved") and os.clock() % 40 < 8 then
 		return "Roblox can't save right now. This visit won't be kept"
-	elseif held then
-		if not veteran() and Moments.banked == 0 then
-			local high = mover.root and mover.root.Position.Y > 25
-			return if high then "Jump off! Glide to the golden light" else "Carry it to the golden light"
-		elseif held.weight > loot:strength(held) then
-			return if held.weight >= 2 then "Too heavy! HEAVE when the ring closes" else "Too heavy! Get stronger"
+	elseif count > 0 and (load >= 1 or (new and count >= 2) or cycle.phase == "Stirring") then
+		return if load >= 1 then "Full stack! Run it to the golden light" else "Run it to the golden light! Get hit and you drop it all"
+	elseif cycle.phase == "Awake" then
+		if Bonk.total < 3 then
+			return "Bonk the glowing red bumps on his feet"
+		elseif Bonk.best < 4 then
+			return "Keep bouncing! Bonk again before you land"
+		elseif new and count > 0 then
+			return "Bank it now for DOUBLE coins"
 		end
-		return ""
-	elseif interact.pryView then
-		return if Moments.banked < 3 and Levels.of(me) < 3 then "Let go when the ring closes" else ""
-	elseif not veteran() then
-		return if interact.target then "Hold, then let go when the ring closes" else "Grab the big gold coin!"
-	elseif Upgrades.level(me, STRENGTH) == 1 and coins >= STRENGTH.cost then
-		return "Open Upgrade and get stronger!"
+	elseif cycle.act.kind == "Rest" and new and count == 0 then
+		return "Bonk his treasure loose, then run it to the golden light"
 	end
-	local fresh = freshZone()
-	if fresh then
-		return string.format("%s: open! Go and rob %s", string.upper(fresh.name), if string.sub(fresh.name, -1) == "s" then "them" else "it")
-	elseif Levels.of(me) < 3 then
-		return "Steal from his hands to level up"
-	elseif not Moments.sawWake and Moments.banked >= 5 then
-		return "Feeling brave? Tickle his toe on the beat"
+	if Upgrades.level(me, BONKER) < 3 and coins >= (Upgrades.cost(BONKER, Upgrades.level(me, BONKER)) or math.huge) then
+		return "You can afford a better bonker! Open Upgrade"
 	end
 	return ""
 end
 local function boardPrice()
-	local level = Upgrades.level(me, STRENGTH)
-	local cost = Upgrades.cost(STRENGTH, level)
+	local level = Upgrades.level(me, BONKER)
+	local cost = Upgrades.cost(BONKER, level)
 	CampView.price(level, cost, cost ~= nil and (me:GetAttribute("Coins") :: number? or 0) >= cost)
 end
 me.AttributeChanged:Connect(boardPrice)
 boardPrice()
 
--- One long breath in, up to the beat, then a sigh and a puff of Zs. A soft knock marks the half beat while you need it.
+-- Out cold, he snores: a long breath in, then a sigh and a puff of Zs.
 local lastBeat, lastBreath = 0, 0
-local function snore(now: number, phase: string)
+local function snore(now: number, cycle: GiantTypes.Cycle)
 	local period = Mossback.snorePeriod
-	local loud = if phase == "Awake" then 0 elseif phase == "Stirring" then 0.6 else 1
+	local loud = if cycle.act.kind ~= "Rest" then 0 elseif cycle.phase == "Stirring" then 0.6 else 1
 	local breath = math.floor(now / period)
 	if breath ~= lastBreath then
 		lastBreath = breath
@@ -273,63 +238,79 @@ local function snore(now: number, phase: string)
 			Fx.inhale(period * 0.6, loud)
 		end
 	end
-	local beat = math.floor((now - 0.6 * period) / (period / 2))
+	local beat = math.floor((now - 0.6 * period) / period)
 	if beat ~= lastBeat then
 		lastBeat = beat
-		if beat % 2 == 0 and loud > 0 then
+		if loud > 0 then
 			Fx.exhale(loud)
 			Moments.zzz()
-		elseif loot:mine() or interact.waker or interact.pryView then
-			Fx.play("land", 0.8, 0.6)
 		end
 	end
 end
 
+local lastPrice = 0
 RunService.PreRender:Connect(function(dt)
-	riders:render()
-	loot:render()
 	local cycle = GiantCycle.read()
 	local now = serverNow()
-	local up = isUp()
-	interact:update(up, now - (ReplicatedStorage:GetAttribute("SleptAt") :: number? or now), Island.PAD, Island.PORTAL)
-
-	snore(now, cycle.phase)
-	Fx.music(cycle.phase, cycle.phase == "Awake" and not up)
-	if cycle.phase == "Awake" then
-		Moments.wake(now - cycle.start)
+	local up = cycle.phase == "Awake"
+	local rage = (cycle.stage - 1) / 4
+	local dizzy = (ReplicatedStorage:GetAttribute("Dizzy") :: number? or 0) / 100
+	riders:render()
+	loot.robbing = cycle.act.kind == "Rest"
+	loot:render(dt)
+	if os.clock() - lastPrice > 0.25 then
+		lastPrice = os.clock()
+		loot:reprice()
 	end
-	Hunt.update(if cycle.phase == "Awake" then now - cycle.start else nil)
+	Dangers.update(cycle)
+	Sores.update(dt, up and cycle.act.kind ~= "Topple")
+	interact:update(cycle)
+	Bonkers.render()
+
+	local left = cycle.start + cycle.duration - now -- until he gets up; the stirring is part of it
+	snore(now, cycle)
+	Fx.music(if up and cycle.stage >= 4 then "Furious" elseif cycle.phase == "Stirring" then "Stirring" else "Asleep")
+	Fx.hurry(cycle.phase == "Asleep" and cycle.act.kind == "Rest")
 	RaceView.update(dt)
 	local at = mover.root and mover.root.Position
-	face:update(dt, GiantPose.breath(Mossback, now), cycle.phase, up, at)
-	World.update(dt, if DashView.on then "Dream" else cycle.phase)
+	face:update(dt, GiantPose.breath(Mossback, now), if cycle.act.kind == "Topple" then "Awake" else cycle.phase, up or cycle.act.kind == "Topple", at, if up then dizzy elseif cycle.act.kind == "Topple" then 1 else 0)
+	World.update(dt, if DashView.on then "Dream" elseif up then "Awake" else "Asleep", rage)
 
-	-- Step back far enough to see over whatever you are carrying.
-	local held = loot:mine()
-	local wide = if held then 15 + math.max(held.def.size.X, held.def.size.Z) * 1.1 else 0.5
+	-- Step back far enough to see over whatever is on your head.
+	local tall, _, count = loot:mine()
 	local zoom = math.max(me.CameraMinZoomDistance, 8)
-	me.CameraMinZoomDistance = if held then zoom + (wide - zoom) * math.min(1, dt * 5) else 0.5
-	CampView.update(if held then 1 else 0, at)
+	local wide = 13 + tall * 0.7
+	me.CameraMinZoomDistance = if count > 0 then zoom + (wide - zoom) * math.min(1, dt * 5) else 0.5
+	CampView.update(if count > 0 then 1 else 0, at)
 
-	Hud.sleep(ReplicatedStorage:GetAttribute("Noise") :: number? or 0, cycle.phase, up, cycle.start + cycle.duration - now, Dreams.now().name)
+	Hud.giant(cycle.phase, cycle.act.kind == "Rest", dizzy, left, Config.down.base + Config.down.perStage * (cycle.stage - 1), cycle.stage, dt)
 	Hud.coins(me:GetAttribute("Coins") :: number? or 0, me:GetAttribute("Income") :: number? or 0)
 	Hud.level(Levels.of(me), me:GetAttribute("XP") :: number? or 0, dt)
 	Hud.boosts()
-	ZoneView.update(dt)
-	Hud.grip(mover.grip, mover.grip < 99)
+	Hud.grip(mover.grip, mover.mode == "Climb" and mover.grip < 99)
 	if RunService:IsStudio() then
 		me:SetAttribute("LabMode", mover.mode .. " " .. (mover:bone() or "-") .. " " .. math.round(mover.grip))
 	end
-	Hud.hint(helpLine(cycle.phase))
+	Hud.hint(helpLine(cycle))
 	Hud.update(dt)
-	Fx.update(dt, mover.humanoid, if mover.mode == "Glide" then 1 elseif mover.mode == "Thrown" then 0.7 else 0)
+	Fx.update(dt, mover.humanoid, if mover.mode == "Glide" then 1 elseif mover.mode == "Thrown" or mover.mode == "Strike" then 0.7 else 0)
 end)
 
+-- Only the changes that matter are announced; the rest speak for themselves.
+local lastPhase, wasDown = GiantCycle.read().phase, GiantCycle.read().act.kind == "Rest"
 ReplicatedStorage:GetAttributeChangedSignal("GiantCycle"):Connect(function()
-	local phase = GiantCycle.read().phase
-	if phase == "Stirring" then
-		Moments.stirring()
-	elseif phase == "Asleep" then
-		Moments.asleep()
+	local cycle = GiantCycle.read()
+	local down = cycle.act.kind == "Rest"
+	if down and not wasDown then
+		Moments.landed()
+	end
+	wasDown = down
+	if cycle.phase ~= lastPhase then
+		lastPhase = cycle.phase
+		if cycle.phase == "Stirring" then
+			Moments.stirring()
+		elseif cycle.phase == "Awake" then
+			Moments.up(cycle.stage)
+		end
 	end
 end)

@@ -11,40 +11,35 @@ if type(args) == "table" and args.probe then
 end
 
 local Mossback = require(ReplicatedStorage.Shared.Giant.Mossback)
-local Config = require(ReplicatedStorage.Shared.Config)
 local Island = require(ReplicatedStorage.Shared.Island)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Bodies = require(script.Parent.Bodies)
+local BonkService = require(script.Parent.BonkService)
 local BoostService = require(script.Parent.BoostService)
 local DashService = require(script.Parent.DashService)
 local DreamService = require(script.Parent.DreamService)
-local HairService = require(script.Parent.HairService)
-local HuntService = require(script.Parent.HuntService)
+local GiantBrain = require(script.Parent.GiantBrain)
 local JobService = require(script.Parent.JobService)
 local LootService = require(script.Parent.LootService)
 local PlayerState = require(script.Parent.PlayerState)
 local RaceService = require(script.Parent.RaceService)
 local RiderRelay = require(script.Parent.RiderRelay)
-local SleepService = require(script.Parent.SleepService)
-local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 
 Bodies.start()
-SleepService.start(Mossback)
+GiantBrain.start(Mossback)
 RiderRelay.start()
 PlayerState.start()
 RaceService.start()
-DreamService.start() -- before the loot, which asks what tonight's dream is
+DreamService.start()
 LootService.start(Island.BANK, Island.BANK_RADIUS)
 JobService.start()
-HuntService.start()
+BonkService.start()
 DashService.start()
-HairService.start()
 BoostService.start()
 
-Net.event("Knocked").OnServerEvent:Connect(function(player: Player)
-	if PlayerState.allow(player, "knocked", 1) then
-		LootService.knocked(player)
-		SleepService.addNoise(Config.noise.crash * Upgrades.loudness(player))
+Net.event("Wear").OnServerEvent:Connect(function(player: Player, kind: any)
+	if PlayerState.allow(player, "wear", 0.1) then
+		PlayerState.wear(player, kind)
 	end
 end)
 

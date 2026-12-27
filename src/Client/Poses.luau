@@ -1,5 +1,5 @@
 --!strict
--- Body language for R15 characters: hauling, prying, climbing, gliding and flailing.
+-- Body language for R15 characters: carrying, bonking, climbing, gliding and flailing.
 -- Written straight onto the joints after the normal animations have run, so running legs still run under a heavy load.
 
 local Players = game:GetService("Players")
@@ -39,21 +39,24 @@ local function a(x: number, y: number?, z: number?): CFrame
 end
 
 -- Joint angles for one moment of a move. Arms and legs that a move leaves out keep their normal animation.
-local function poseFor(mode: string, t: number, stride: number, power: number): { [string]: CFrame }
+local function poseFor(mode: string, t: number, stride: number): { [string]: CFrame }
 	if mode == "Carry" then
 		local sag = math.sin(t * 9) * 0.05
 		return {
 			RightShoulder = a(2.95 + sag, 0, 0.12), LeftShoulder = a(2.95 - sag, 0, -0.12),
 			RightElbow = a(0.22), LeftElbow = a(0.22), Neck = a(-0.12),
 		}
-	elseif mode == "Pry" then
-		-- Feet planted, leaning back, everything trembling as the beat comes up.
-		local shake = math.noise(t * 24, 3) * 0.1 * (0.3 + power)
+	elseif mode == "Strike" then
+		-- Flying at it like a caped hero, bonker drawn right back
 		return {
-			Waist = a(-0.1 - 0.28 * power + shake), Neck = a(-0.25 * power),
-			RightShoulder = a(1.25 + shake, 0, -0.2), LeftShoulder = a(1.25 - shake, 0, 0.2),
-			RightElbow = a(0.35 + 0.4 * power), LeftElbow = a(0.35 + 0.4 * power),
-			RightHip = a(0.55 + shake), LeftHip = a(-0.35), RightKnee = a(-0.6), LeftKnee = a(-0.25),
+			RightShoulder = a(3.3, 0, 0.35), RightElbow = a(0.9), LeftShoulder = a(1.5, 0, -0.5), LeftElbow = a(0.2),
+			Waist = a(-0.5, 0.35), Neck = a(0.35), RightHip = a(-0.7), LeftHip = a(-0.35), RightKnee = a(-0.9), LeftKnee = a(-0.5),
+		}
+	elseif mode == "Dodge" then
+		-- Tucked into a ball
+		return {
+			Waist = a(-1), Neck = a(-0.6), RightShoulder = a(1.5, 0, -0.3), LeftShoulder = a(1.5, 0, 0.3), RightElbow = a(1.6), LeftElbow = a(1.6),
+			RightHip = a(1.9), LeftHip = a(1.9), RightKnee = a(-2.1), LeftKnee = a(-2.1),
 		}
 	elseif mode == "Climb" then
 		local s = math.sin(stride)
@@ -83,11 +86,28 @@ local function poseFor(mode: string, t: number, stride: number, power: number): 
 	return {}
 end
 
--- Call in PreSimulation. `mode` is what to act out, or "" for nothing.
-function Poses.step(player: Player, mode: string, dt: number, power: number)
+-- Call in PreSimulation. `mode` is what to act out, or "" for nothing. `swing` runs from 1 to 0 as a bonk comes through.
+function Poses.step(player: Player, mode: string, dt: number, swing: number)
 	local rig = rigOf(player)
 	if not rig then
 		return
+	end
+	if swing > 0 then
+		-- Over the top and down in front, twisting into it. This goes on over whatever else the body is doing.
+		local arc = 3.4 - 3 * (1 - swing) ^ 0.6
+		rig.joints.RightShoulder.Transform = a(arc, 0, -0.15)
+		if rig.joints.RightElbow then
+			rig.joints.RightElbow.Transform = a(0.25 + 0.7 * swing)
+		end
+		if rig.joints.Waist and mode ~= "Carry" then
+			rig.joints.Waist.Transform = a(-0.35 * (1 - swing), 0.5 * swing - 0.25)
+		end
+	elseif mode == "" then
+		-- Shouldering the bonker as you run
+		rig.joints.RightShoulder.Transform = rig.joints.RightShoulder.Transform:Lerp(a(0.75, 0, 0.12), 0.75)
+		if rig.joints.RightElbow then
+			rig.joints.RightElbow.Transform = a(1.75)
+		end
 	end
 	if mode ~= "" and mode ~= rig.mode then
 		rig.mode = mode
@@ -107,9 +127,9 @@ function Poses.step(player: Player, mode: string, dt: number, power: number)
 		end
 	end
 	local ease = rig.weight * rig.weight * (3 - 2 * rig.weight)
-	for name, angle in poseFor(rig.mode, os.clock(), rig.stride, power) do
+	for name, angle in poseFor(rig.mode, os.clock(), rig.stride) do
 		local joint = rig.joints[name]
-		if joint then
+		if joint and not (swing > 0 and (name == "RightShoulder" or name == "RightElbow")) then
 			joint.Transform = joint.Transform:Lerp(angle, ease)
 		end
 	end

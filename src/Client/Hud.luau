@@ -1,5 +1,5 @@
 --!strict
--- What stays on screen during play: the sleep meter, your coins with the menu buttons under them, and what you can do now.
+-- What stays on screen during play: how dizzy he is, your coins with the menu buttons under them, and what you can do now.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -30,8 +30,8 @@ Hud.gui = gui
 local scale = Instance.new("UIScale")
 scale.Parent = gui
 
--- Sleep meter -----------------------------------------------------------------------------------------------------------
-local meter = Kit.frame(gui, { Name = "Sleep", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 22, 0, 12), Size = UDim2.fromOffset(350, 34), BackgroundColor3 = rgb(40, 33, 66) })
+-- How dizzy he is, or how long he will stay down -----------------------------------------------------------------------------------------------------------
+local meter = Kit.frame(gui, { Name = "Dizzy", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 22, 0, 12), Size = UDim2.fromOffset(390, 38), BackgroundColor3 = rgb(40, 33, 66) })
 Kit.round(meter, 1)
 Kit.outline(meter, 4)
 local fill = Kit.frame(meter, { Name = "Fill", Position = UDim2.fromOffset(4, 4), Size = UDim2.new(0, 0, 1, -8), BackgroundColor3 = WHITE })
@@ -39,12 +39,20 @@ Kit.round(fill, 1)
 local fillPaint = Kit.gradient(fill, rgb(150, 236, 110), rgb(92, 196, 74))
 local fillGloss = Kit.frame(fill, { Position = UDim2.new(0, 8, 0, 4), Size = UDim2.new(1, -16, 0, 5), BackgroundColor3 = WHITE, BackgroundTransparency = 0.55 })
 Kit.round(fillGloss, 1)
-local mark = Kit.frame(meter, { Name = "StirMark", Position = UDim2.fromScale(0.7, 0), Size = UDim2.new(0, 4, 1, 0), BackgroundColor3 = CORAL })
-local status = Kit.text(meter, "Asleep", 21, WHITE, { ZIndex = 4 })
+local status = Kit.text(meter, "", 22, WHITE, { ZIndex = 4 })
 local meterScale = Instance.new("UIScale")
 meterScale.Parent = meter
 
--- Old Mossback's face, which wakes up along with the real one
+-- How angry he is: five little flames under the bar
+local flames: { Frame } = {}
+for index = 1, 5 do
+	local flame = Kit.frame(meter, { Name = "Rage" .. index, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -104 + index * 17, 1, 9), Size = UDim2.fromOffset(13, 13), BackgroundColor3 = rgb(40, 33, 66), Rotation = 45, ZIndex = 6 })
+	Kit.round(flame, 0.3)
+	Kit.outline(flame, 3)
+	flames[index] = flame
+end
+
+-- Old Mossback's face, which does whatever the real one is doing
 local badge = Kit.frame(meter, { Name = "Face", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, -8, 0.5, 2), Size = UDim2.fromOffset(62, 62), BackgroundColor3 = rgb(232, 156, 106), ZIndex = 5 })
 Kit.round(badge, 1)
 Kit.outline(badge, 4)
@@ -68,12 +76,12 @@ local snout = Kit.frame(badge, { AnchorPoint = Vector2.new(0.5, 0.5), Position =
 Kit.round(snout, 1)
 
 -- One short line of help
-local hint = Kit.text(gui, "", 25, WHITE, { Name = "Hint", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 56), Size = UDim2.new(0, 700, 0, 32) })
+local hint = Kit.text(gui, "", 25, WHITE, { Name = "Hint", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 70), Size = UDim2.new(0, 760, 0, 32) })
 local hintScale = Instance.new("UIScale")
 hintScale.Parent = hint
 
 -- Tonight's race: your place and your points. Hidden until there is something to show.
-local race = Kit.frame(gui, { Name = "Race", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(0.5, -204, 0, 12), Size = UDim2.fromOffset(138, 34), BackgroundColor3 = WHITE, Visible = false })
+local race = Kit.frame(gui, { Name = "Race", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(0.5, -226, 0, 14), Size = UDim2.fromOffset(138, 34), BackgroundColor3 = WHITE, Visible = false })
 Kit.round(race, 1)
 Kit.outline(race, 4)
 local racePaint = Kit.gradient(race, rgb(255, 214, 92), rgb(240, 138, 28))
@@ -105,30 +113,65 @@ function Hud.clock(text: string?, note: string?, color: Color3?)
 	clock.TextColor3 = color or WHITE
 end
 
--- How close you are to getting out of his fist, and how long you have
-local wriggle = Kit.frame(gui, { Name = "Wriggle", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -196), Size = UDim2.fromOffset(330, 34), BackgroundColor3 = rgb(40, 33, 66), Visible = false })
-Kit.round(wriggle, 1)
-Kit.outline(wriggle, 4.5)
-local wriggleFill = Kit.frame(wriggle, { Position = UDim2.fromOffset(4, 4), Size = UDim2.new(0, 0, 1, -8), BackgroundColor3 = WHITE })
-Kit.round(wriggleFill, 1)
-Kit.gradient(wriggleFill, rgb(255, 226, 110), rgb(255, 128, 64))
-local wriggleText = Kit.text(wriggle, "", 21, WHITE, { ZIndex = 3 })
-function Hud.wriggle(share: number?, left: number)
-	wriggle.Visible = share ~= nil
-	if share then
-		wriggleFill.Size = UDim2.new(share, -8 * share, 1, -8)
-		wriggleFill.Visible = share > 0.04
-		wriggleText.Text = string.format("BREAK FREE!  %d", math.max(0, math.ceil(left)))
-		wriggleText.TextColor3 = if left < 3 and os.clock() % 0.3 < 0.15 then CORAL else WHITE
+-- What is on your head, and what banking it right now would multiply it by
+local pile = Kit.frame(gui, { Name = "Stack", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -172), Size = UDim2.fromOffset(250, 34), BackgroundColor3 = rgb(40, 33, 66), Visible = false })
+Kit.round(pile, 1)
+Kit.outline(pile, 4)
+local pileFill = Kit.frame(pile, { Position = UDim2.fromOffset(4, 4), Size = UDim2.new(0, 0, 1, -8), BackgroundColor3 = WHITE })
+Kit.round(pileFill, 1)
+Kit.gradient(pileFill, rgb(255, 226, 110), rgb(255, 150, 54))
+local pileText = Kit.text(pile, "", 20, WHITE, { ZIndex = 3 })
+local pileScale = Instance.new("UIScale")
+pileScale.Parent = pile
+local pileCount = 0
+function Hud.stack(count: number, most: number, times: number)
+	pile.Visible = count > 0
+	if count ~= pileCount then
+		if count > pileCount then
+			Kit.bump(pileScale, 0.3)
+		end
+		pileCount = count
+	end
+	if count > 0 then
+		local s = math.min(1, count / most)
+		pileFill.Size = UDim2.new(s, -8 * s, 1, -8)
+		pileText.Text = string.format("%s %d/%d   PAYS x%s", if count >= most then "FULL" else "STACK", count, most, string.format("%.2f", times):gsub("%.?0+$", ""))
 	end
 end
 
--- The red banner while it stands
-local banner = Kit.frame(gui, { Name = "Awake", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 62), Size = UDim2.fromOffset(330, 58), BackgroundColor3 = WHITE, Visible = false })
+-- Your chain: a fat number that shakes as it grows, and a line running out under it
+local chain = Kit.frame(gui, { Name = "Chain", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0.5, 190, 0.4, 0), Size = UDim2.fromOffset(190, 84), BackgroundTransparency = 1, Visible = false })
+local chainText = Kit.text(chain, "", 66, GOLD, { Size = UDim2.new(1, 0, 0, 64), TextXAlignment = Enum.TextXAlignment.Left })
+Kit.text(chain, "CHAIN", 20, WHITE, { Position = UDim2.fromOffset(2, -12), Size = UDim2.fromOffset(120, 22), TextXAlignment = Enum.TextXAlignment.Left })
+local chainBar = Kit.frame(chain, { Position = UDim2.fromOffset(2, 66), Size = UDim2.fromOffset(120, 10), BackgroundColor3 = rgb(40, 33, 66) })
+Kit.round(chainBar, 1)
+Kit.outline(chainBar, 3)
+local chainFill = Kit.frame(chainBar, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = GOLD })
+Kit.round(chainFill, 1)
+local chainScale = Instance.new("UIScale")
+chainScale.Parent = chain
+local chainCount = 0
+function Hud.chain(count: number, left: number)
+	chain.Visible = count >= 2
+	if count ~= chainCount then
+		if count > chainCount then
+			Kit.bump(chainScale, math.min(0.25 + count * 0.02, 0.5))
+			chain.Rotation = math.random(-6, 6)
+		end
+		chainCount = count
+		chainText.Text = "x" .. count
+		chainText.TextColor3 = if count >= 15 then rgb(255, 110, 220) elseif count >= 10 then CORAL elseif count >= 5 then rgb(255, 160, 60) else GOLD
+	end
+	chainFill.Size = UDim2.fromScale(left, 1)
+	chainFill.BackgroundColor3 = if left < 0.35 then CORAL else GOLD
+end
+
+-- The banner while he is down
+local banner = Kit.frame(gui, { Name = "RobHim", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 70), Size = UDim2.fromOffset(330, 58), BackgroundColor3 = WHITE, Visible = false })
 Kit.round(banner, 18)
 Kit.outline(banner, 5)
-Kit.gradient(banner, rgb(255, 104, 92), rgb(206, 36, 60))
-local bannerText = Kit.text(banner, "ROB IT!  x2", 36, WHITE, { ZIndex = 3 })
+local bannerPaint = Kit.gradient(banner, rgb(150, 236, 92), rgb(54, 168, 62))
+local bannerText = Kit.text(banner, "ROB HIM!", 36, WHITE, { ZIndex = 3 })
 local bannerScale = Instance.new("UIScale")
 bannerScale.Parent = banner
 
@@ -151,7 +194,7 @@ local levelText = Kit.text(badgeLevel, "1", 33, WHITE, { Position = UDim2.fromOf
 local levelScale = Instance.new("UIScale")
 levelScale.Parent = badgeLevel
 -- What you are working towards, always in view
-local goalText = Kit.text(side, "", 18, CREAM, { Name = "Goal", Position = UDim2.fromOffset(70, 37), Size = UDim2.fromOffset(200, 24), TextXAlignment = Enum.TextXAlignment.Left })
+local goalText = Kit.text(side, "", 18, CREAM, { Name = "Goal", Position = UDim2.fromOffset(70, 37), Size = UDim2.fromOffset(240, 24), TextXAlignment = Enum.TextXAlignment.Left })
 
 local purse = Kit.frame(side, { Name = "Purse", Size = UDim2.fromOffset(158, 46), Position = UDim2.fromOffset(20, 76), BackgroundColor3 = rgb(40, 33, 66) })
 Kit.round(purse, 1)
@@ -184,7 +227,7 @@ function Hud.menu(name: string, prop: string?, glyph: string?, color: Color3, pr
 end
 
 -- Boosts that are running, with the time they have left ---------------------------------------------------------------------
-local boostRow = Kit.frame(gui, { Name = "BoostTimers", Position = UDim2.new(0.5, 212, 0, 4), Size = UDim2.fromOffset(240, 60), BackgroundTransparency = 1 })
+local boostRow = Kit.frame(gui, { Name = "BoostTimers", Position = UDim2.new(0.5, 232, 0, 6), Size = UDim2.fromOffset(240, 60), BackgroundTransparency = 1 })
 local boostLine = Instance.new("UIListLayout")
 boostLine.FillDirection, boostLine.Padding = Enum.FillDirection.Horizontal, UDim.new(0, 10)
 boostLine.Parent = boostRow
@@ -250,8 +293,9 @@ local function actionButton(name: string, base: Color3): ActionButton
 	return { button = button, face = face, key = key, verb = verb, ring = ring, line = line, target = target, scale = grow, base = base }
 end
 
-Hud.use = actionButton("Use", rgb(80, 168, 255))
-Hud.heave = actionButton("Heave", rgb(255, 138, 48))
+Hud.use = actionButton("Use", rgb(94, 206, 92))
+Hud.bonk = actionButton("Bonk", rgb(255, 118, 64))
+Hud.dodge = actionButton("Dodge", rgb(80, 168, 255))
 
 -- The prompt that floats on the thing itself: a beat ring you can watch without looking away from the loot.
 local tag = Instance.new("BillboardGui")
@@ -312,7 +356,7 @@ local toasts = Kit.frame(gui, { Name = "Toasts", BackgroundTransparency = 1, Anc
 local toastCount = 0
 function Hud.toast(prop: string, title: string, detail: string, rarity: Look.Rarity, seconds: number?)
 	toastCount += 1
-	local slot = (toastCount - 1) % 3
+	local slot = (toastCount - 1) % (if touching then 2 else 3) -- a third would cover the Dodge button on a phone
 	local card = Kit.frame(toasts, { Size = UDim2.fromOffset(320, 74), Position = UDim2.fromOffset(380, slot * 84), BackgroundColor3 = WHITE, ZIndex = 10 })
 	Kit.round(card, 16)
 	Kit.outline(card, 4)
@@ -337,9 +381,9 @@ function Hud.coins(value: number, perSecond: number)
 end
 
 -- Coins already paid by the server but still on their way, as far as the player can see.
-function Hud.hold(amount: number)
+function Hud.hold(amount: number, seconds: number)
 	held += amount
-	task.delay(3.5, function()
+	task.delay(seconds, function()
 		held = 0
 	end)
 end
@@ -384,7 +428,7 @@ function Hud.level(level: number, xp: number, dt: number)
 		shownLevel, shownShare = level, 0
 		levelText.Text = tostring(level)
 		local at, what = Levels.goal(level)
-		goalText.Text = if at then string.format("Level %d opens %s", at, what) else what
+		goalText.Text = if at then string.format("Level %d: %s", at, what) else what
 	end
 	local share = if level >= Levels.MAX then 1 else math.clamp(xp / need, 0, 1)
 	shownShare += (share - shownShare) * math.min(1, dt * 6)
@@ -454,38 +498,51 @@ function Hud.hit(which: ActionButton, good: boolean)
 	Kit.bump(which.scale, if good then 0.28 else -0.14)
 end
 
--- `left` is how long it will stay up.
+-- `share` is how dizzy he is, `left` how long he stays down, `long` how long that was to begin with.
 local lastPhase = ""
-function Hud.sleep(value: number, phase: string, up: boolean, left: number, dream: string)
-	local s = math.clamp(value / 100, 0, 1)
+local shownShare = 0
+function Hud.giant(phase: string, landed: boolean, share: number, left: number, long: number, stage: number, dt: number)
+	local up = phase == "Awake"
+	local now = os.clock()
+	if share > shownShare + 0.005 then
+		Kit.bump(meterScale, 0.05)
+	end
+	shownShare += (share - shownShare) * math.min(1, dt * 10)
+	local s = if up then shownShare else math.clamp(left / math.max(long, 1), 0, 1)
 	fill.Size = UDim2.new(s, -8 * s, 1, -8)
 	fill.Visible = s > 0.03
-	local hot = math.clamp((value - 30) / 45, 0, 1)
-	fillPaint.Color = ColorSequence.new(rgb(158, 238, 112):Lerp(rgb(255, 128, 104), hot), rgb(92, 196, 74):Lerp(rgb(226, 48, 68), hot))
-	mark.Visible = phase ~= "Awake"
-	status.Text = if up then string.format("AWAKE  %ds", math.max(0, math.ceil(left))) elseif phase == "Awake" then "..." elseif phase == "Stirring" then "STIRRING!" else (if value > 45 then "Shhh..." else dream)
+	fillPaint.Color = if up then ColorSequence.new(rgb(255, 226, 110):Lerp(rgb(255, 130, 220), shownShare), rgb(255, 146, 44):Lerp(rgb(190, 60, 230), shownShare))
+		else ColorSequence.new(rgb(158, 238, 112), rgb(74, 190, 74))
+	status.Text = if up then (if share > 0.8 then "NEARLY DOWN! BONK HIM!" elseif share > 0.02 then string.format("DIZZY  %d%%", share * 100) else "BONK HIM DIZZY!")
+		elseif phase == "Stirring" then "HE'S WAKING UP!" elseif landed then "KNOCKED OUT" else "TIMBER!"
 	if phase ~= lastPhase then
 		lastPhase = phase
 		Kit.bump(meterScale, 0.18)
+		shownShare = share
 	end
-	local restless = phase == "Stirring"
-	local now = os.clock()
+	for index, flame in flames do
+		flame.BackgroundColor3 = if index <= stage then (if index == stage and now % 0.7 < 0.35 then rgb(255, 170, 60) else CORAL) else rgb(40, 33, 66)
+	end
+	local peeking = phase == "Stirring"
 	for index = 1, 2 do
-		local wide = up or (restless and index == 1 and math.noise(now * 1.7) > 0)
+		local wide = up or (peeking and index == 1 and math.noise(now * 1.7) > 0)
 		eyes[index].Visible = wide
 		lids[index].Visible = not wide
 		brows[index].Rotation = if up then (if index == 1 then 18 else -18) else 0
 	end
-	badge.Rotation = if up then math.sin(now * 24) * 5 elseif restless then math.sin(now * 14) * 4 else math.sin(now * 1.3) * 3
-	if up ~= banner.Visible then
-		banner.Visible = up
-		if up then
+	badge.Rotation = if up then math.sin(now * (6 + 16 * share)) * (4 + 14 * share) elseif peeking then math.sin(now * 14) * 4 else math.sin(now * 1.3) * 3
+	local robbing = landed and not up
+	if robbing ~= banner.Visible then
+		banner.Visible = robbing
+		if robbing then
 			Kit.bump(bannerScale, 0.6)
 		end
 	end
-	if up then
+	if robbing then
 		banner.Rotation = math.sin(now * 5) * 1.6
-		bannerText.Text = if left < 12 then "GET IT HOME!  x2" else "ROB IT!  x2 PAY"
+		local hurry = left < 8
+		bannerText.Text = string.format(if hurry then "GET OFF HIM!  %d" else "ROB HIM!  %d", math.max(0, math.ceil(left)))
+		bannerPaint.Color = if hurry then ColorSequence.new(rgb(255, 104, 92), rgb(206, 36, 60)) else ColorSequence.new(rgb(150, 236, 92), rgb(54, 168, 62))
 	end
 end
 
@@ -521,19 +578,22 @@ local function layout()
 		size = math.max(across * 1.12, 70) / s
 		local middle = (jump.AbsolutePosition + jump.AbsoluteSize / 2 - gui.AbsolutePosition) / s
 		local step = across / 2 / s + size / 2 + 24
-		Hud.use.button.Position = UDim2.fromOffset(middle.X - step, middle.Y)
-		Hud.heave.button.Position = UDim2.fromOffset(middle.X - step * 0.18, middle.Y - step)
+		Hud.bonk.button.Position = UDim2.fromOffset(middle.X - step * 1.08, middle.Y)
+		Hud.dodge.button.Position = UDim2.fromOffset(middle.X - step * 0.1, middle.Y - step)
+		Hud.use.button.Position = UDim2.fromOffset(middle.X - step * 1.15, middle.Y - step)
 	elseif touching then
-		Hud.use.button.Position = UDim2.new(1, -240, 1, -110)
-		Hud.heave.button.Position = UDim2.new(1, -100, 1, -240)
+		Hud.bonk.button.Position = UDim2.new(1, -250, 1, -110)
+		Hud.dodge.button.Position = UDim2.new(1, -100, 1, -250)
+		Hud.use.button.Position = UDim2.new(1, -250, 1, -250)
 	else
-		Hud.use.button.Position = UDim2.new(0.5, -84, 1, -92)
-		Hud.heave.button.Position = UDim2.new(0.5, 84, 1, -92)
+		Hud.use.button.Position = UDim2.new(0.5, -128, 1, -88)
+		Hud.bonk.button.Position = UDim2.new(0.5, 0, 1, -92)
+		Hud.dodge.button.Position = UDim2.new(0.5, 128, 1, -88)
 	end
-	for _, which in { Hud.use, Hud.heave } do
-		which.button.Size = UDim2.fromOffset(size, size)
+	for _, which in { Hud.use, Hud.bonk, Hud.dodge } do
+		which.button.Size = if which == Hud.bonk then UDim2.fromOffset(size * 1.14, size * 1.14) elseif touching then UDim2.fromOffset(size * 0.86, size * 0.86) else UDim2.fromOffset(74, 74)
 		which.key.TextWrapped = touching
-		which.key.TextSize = if touching then size * 0.27 else 38
+		which.key.TextSize = if touching then size * 0.27 elseif which == Hud.bonk then 38 else 30
 		which.verb.Visible = not touching
 	end
 end

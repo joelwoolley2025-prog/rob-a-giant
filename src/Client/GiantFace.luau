@@ -1,6 +1,6 @@
 --!strict
--- The giant's face: eyelids, wandering eyes, a snoring mouth, and a snot bubble that swells with every breath.
--- The bubble is the beat made visible: it is biggest at exactly the moment to let go.
+-- The giant's face: eyelids, wandering eyes, a snoring mouth, a snot bubble that swells with every breath while he is out
+-- cold, and a nose that goes red and throbs when it is begging to be bonked.
 
 local GiantBody = require(script.Parent.GiantBody)
 
@@ -43,8 +43,8 @@ local function resize(self: GiantFace, tag: string, size: Vector3)
 	end
 end
 
--- `breath` runs 0 to 1 with the snore. `watch` is what it stares at while awake.
-function GiantFace.update(self: GiantFace, dt: number, breath: number, phase: string, up: boolean, watch: Vector3?)
+-- `breath` runs 0 to 1 with the snore. `watch` is what he stares at while awake. `dizzy` is 0 to 1: his eyes start to roll.
+function GiantFace.update(self: GiantFace, dt: number, breath: number, phase: string, up: boolean, watch: Vector3?, dizzy: number)
 	local now = os.clock()
 	local stirring = phase == "Stirring"
 	self.scowl += ((if up then 1 else 0) - self.scowl) * math.min(1, dt * 5)
@@ -76,9 +76,12 @@ function GiantFace.update(self: GiantFace, dt: number, breath: number, phase: st
 		end
 	end
 	self.look = self.look:Lerp(aim, math.min(1, dt * 5))
-	-- Roll each eye about its own middle, so the iris always sits on the eyeball.
-	local roll = CFrame.lookAt(Vector3.zero, Vector3.new(self.look.X, self.look.Y, -1))
+	local giddy = math.clamp((dizzy - 0.45) * 1.8, 0, 1)
 	for _, side in SIDES do
+		-- Roll each eye about its own middle, so the iris always sits on the eyeball. Dizzy eyes go round, one each way.
+		local spin = now * 9 * side
+		local look = self.look:Lerp(Vector3.new(math.cos(spin) * 0.42, math.sin(spin) * 0.42, 0), giddy)
+		local roll = CFrame.lookAt(Vector3.zero, Vector3.new(look.X, look.Y, -1))
 		local eye = CFrame.new(side * EYE.X, EYE.Y, EYE.Z)
 		for _, piece in { "Iris", "Pupil", "Glint" } do
 			local rest = self.rest[piece .. side]
@@ -91,6 +94,14 @@ function GiantFace.update(self: GiantFace, dt: number, breath: number, phase: st
 	local gape = if up then 1.6 + math.sin(now * 9) * 0.25 elseif phase == "Awake" then 0.3 else 0.35 + breath * 1.15
 	resize(self, "Mouth", self.size.Mouth * Vector3.new(1 - gape * 0.08, gape, 1))
 	resize(self, "Tongue", self.size.Tongue * Vector3.new(1, math.min(gape, 1.3), 1))
+
+	-- The nose swells and glows once he is up: the juiciest target on him.
+	local index = self.body.tagged.Nose
+	if index then
+		local throb = if up then 1.22 + math.sin(now * 6) * 0.09 else 1
+		self.body.parts[index].Size = self.size.Nose * throb
+		self.body.parts[index].Color = if up then Color3.fromRGB(255, 92, 84):Lerp(Color3.fromRGB(255, 150, 120), 0.5 + math.sin(now * 6) * 0.5) else Color3.fromRGB(246, 132, 108)
+	end
 
 	-- The bubble shrinks away as it stirs and is gone while it stands.
 	local full = if phase == "Asleep" then 1 elseif stirring then 0.45 else 0

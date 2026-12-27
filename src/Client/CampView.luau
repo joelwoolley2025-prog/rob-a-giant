@@ -193,7 +193,7 @@ local function stall()
 	line.Parent = button
 	button.Parent = gui
 	board = {
-		title = words(gui, "STRENGTH", rgb(255, 255, 255), UDim2.fromScale(0.05, 0.06), UDim2.fromScale(0.9, 0.24), 4),
+		title = words(gui, "BONKER", rgb(255, 255, 255), UDim2.fromScale(0.05, 0.06), UDim2.fromScale(0.9, 0.24), 4),
 		detail = words(gui, "", Look.MOSS_LIGHT, UDim2.fromScale(0.05, 0.33), UDim2.fromScale(0.9, 0.24), 4),
 		price = words(button, "", rgb(255, 255, 255), UDim2.fromScale(0.06, 0.12), UDim2.fromScale(0.88, 0.76), 4),
 		button = button,

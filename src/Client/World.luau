@@ -57,6 +57,7 @@ local waves: { { part: BasePart, angle: number, far: number, phase: number, wide
 local drifting: { { part: BasePart, at: Vector3, reach: number, turn: number, speed: number } } = {}
 local flyers: { { wings: { BasePart }, middle: Vector3, reach: number, high: number, speed: number, phase: number, size: number } } = {}
 local gasp = 0
+local mushrooms: { { cap: BasePart, dots: { BasePart }, spots: { CFrame }, at: Vector3, jumpedAt: number } } = {}
 
 local function find(class: string): any
 	local existing = Lighting:FindFirstChildOfClass(class)
@@ -175,6 +176,24 @@ local function scenery(folder: Folder)
 			local side = turn * CFrame.new(random:NextNumber(-14, 14), 0, random:NextNumber(-14, 14))
 			put(Shapes.prop("Mushrooms", Vector3.new(6, 5.7, 3.9) * 1.5, side * CFrame.new(0, 3.6, 0)), false, true)
 		end
+	end
+	-- Bouncy mushrooms: fat red caps you can't miss
+	for index, at in Island.MUSHROOMS do
+		local wide = Island.MUSHROOM_WIDE
+		put(Shapes.rod(Vector3.new(7, 5.4, 5.4), CFrame.new(at + Vector3.new(0, 3, 0)) * CFrame.Angles(0, 0, math.rad(90)), rgb(255, 240, 214)), false, true)
+		put(Shapes.rod(Vector3.new(0.7, wide * 0.86, wide * 0.86), CFrame.new(at + Vector3.new(0, 5.6, 0)) * CFrame.Angles(0, 0, math.rad(90)), rgb(255, 222, 196)))
+		local cap = Shapes.blob(Vector3.new(wide, 8, wide), CFrame.new(at + Vector3.new(0, 6.6, 0)), if index % 2 == 0 then rgb(255, 92, 92) else rgb(255, 122, 190))
+		put(cap, false, true)
+		local dots, spots = {}, {}
+		for dot = 0, 6 do
+			local turn = CFrame.Angles(0, dot * 1.05, 0) * CFrame.Angles(if dot == 6 then 0 else math.rad(52), 0, 0)
+			local size = if dot == 6 then 3.6 else 2.5
+			local part = Shapes.blob(Vector3.new(size, 0.8, size), CFrame.new(at), rgb(255, 252, 240))
+			put(part)
+			table.insert(dots, part)
+			table.insert(spots, turn)
+		end
+		table.insert(mushrooms, { cap = cap, dots = dots, spots = spots, at = at + Vector3.new(0, 6.6, 0), jumpedAt = -10 })
 	end
 	-- Flowers and tufts all over the lawn
 	local petals = { rgb(255, 150, 196), rgb(255, 250, 240), rgb(196, 160, 255), rgb(255, 122, 110) }
@@ -315,6 +334,11 @@ function World.start()
 	World.update(10, "Asleep")
 end
 
+-- Somebody bounced on this one.
+function World.boing(index: number)
+	mushrooms[index].jumpedAt = os.clock()
+end
+
 -- A quick white-out, for thunderclap moments.
 function World.flash(amount: number)
 	flash = math.max(flash, amount)
@@ -345,6 +369,20 @@ local function stir()
 			table.insert(frames, frame * CFrame.Angles(0, 0, side * flap) * CFrame.new(0, flyer.size * 0.75, 0))
 		end
 	end
+	for index, mushroom in mushrooms do
+		-- Breathing gently; squashed and wobbling when somebody has just used it.
+		local since = now_ - mushroom.jumpedAt
+		local boing = if since < 1.2 then math.cos(since * 17) * math.exp(-since * 3.6) * 0.5 else math.sin(now_ * 2.4 + index) * 0.035
+		local wide, tall = Island.MUSHROOM_WIDE * (1 + boing * 0.4), 8 * (1 - boing)
+		mushroom.cap.Size = Vector3.new(wide, tall, wide)
+		for dot, part in mushroom.dots do
+			local way = mushroom.spots[dot].UpVector
+			local on = Vector3.new(way.X * wide / 2, way.Y * tall / 2, way.Z * wide / 2)
+			local out = Vector3.new(way.X / wide, way.Y / tall, way.Z / wide).Unit
+			table.insert(parts, part)
+			table.insert(frames, CFrame.new(mushroom.at + on) * CFrame.fromMatrix(Vector3.zero, out:Cross(Vector3.new(0.3, 0, 1)).Unit, out))
+		end
+	end
 	local shore = Island.CENTRE - Vector3.new(0, 2.3, 0)
 	for _, line in surf do
 		local s = (now_ * 0.11 + line.phase) % 1
@@ -365,13 +403,22 @@ local function stir()
 	workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
-function World.update(dt: number, phase: string)
+-- `rage` is 0 to 1: the angrier he is, the redder the evening.
+function World.update(dt: number, phase: string, rage: number?)
 	stir()
 	if workspace:GetAttribute("LabLook") then
 		return -- somebody is trying out lighting by hand
 	end
 	local want: any = MOODS[phase] or MOODS.Asleep
 	local alpha = 1 - math.exp(-dt * (if phase == "Awake" then 1.6 else 0.7))
+	if phase == "Awake" then
+		local calm: any, share = MOODS.Asleep, rage or 0
+		local mixed: any = {}
+		for key, value in want do
+			mixed[key] = if type(value) == "number" then calm[key] + (value - calm[key]) * share else calm[key]:Lerp(value, share)
+		end
+		want = mixed
+	end
 	for key, value in want do
 		now[key] = if type(value) == "number" then now[key] + (value - now[key]) * alpha else now[key]:Lerp(value, alpha)
 	end

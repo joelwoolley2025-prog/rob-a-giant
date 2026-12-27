@@ -11,8 +11,14 @@ Island.BANK_RADIUS = 15
 Island.PAD = Vector3.new(38, 0.5, -205) -- the upgrade stall
 Island.PORTAL = Vector3.new(50, 0.5, -160) -- the way into his dreams
 Island.BOARD = Vector3.new(-48, 0, -164) -- tonight's best thieves
+-- Bouncy mushrooms, on the way from the camp to wherever he is stamping about
+Island.MUSHROOMS = {
+	Vector3.new(-62, 0, -128), Vector3.new(62, 0, -128), Vector3.new(-118, 0, -78), Vector3.new(118, 0, -78),
+	Vector3.new(-128, 0, 2), Vector3.new(128, 0, 2), Vector3.new(-72, 0, 66), Vector3.new(72, 0, 66),
+}
+Island.MUSHROOM_WIDE = 15 -- across the cap
 Island.DREAM = Vector3.new(0, 640, 520) -- where the Dream Dash floats
-Island.CAMP_SPAWN = CFrame.lookAt(Vector3.new(-14, 4, -222), Vector3.new(0, 60, 0))
+Island.CAMP_SPAWN = CFrame.lookAt(Vector3.new(-9, 4, -186), Vector3.new(0, 4, 0))
 
 -- The display: three rows of six, each row a step higher than the one in front.
 local SHELF = Vector3.new(-40, 1.6, -234)

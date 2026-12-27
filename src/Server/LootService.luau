@@ -1,15 +1,15 @@
 --!strict
--- Owns every piece of loot: where it is, who carries it, when it comes loose and who gets paid.
+-- Owns every piece of treasure: where it is, whose head it is on, when it cracks loose and who gets paid.
 -- Clients only ask. State is replicated as attributes, so late joiners see the same thing as everyone else.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
-local Beat = require(Shared.Beat)
-local Boosts = require(Shared.Boosts)
 local Config = require(Shared.Config)
 local Dreams = require(Shared.Dreams)
 local FleaService = require(script.Parent.FleaService)
+local GiantBrain = require(script.Parent.GiantBrain)
+local GiantCycle = require(Shared.Giant.GiantCycle)
 local GiantGeometry = require(Shared.Giant.GiantGeometry)
 local GiantPose = require(Shared.Giant.GiantPose)
 local Island = require(Shared.Island)
@@ -20,33 +20,30 @@ local LootDefs = require(Shared.Loot.LootDefs)
 local MossbackLoot = require(Shared.Giant.MossbackLoot)
 local Net = require(Shared.Net)
 local PlayerState = require(script.Parent.PlayerState)
+local Powers = require(Shared.Powers)
 local RaceService = require(script.Parent.RaceService)
-local SleepService = require(script.Parent.SleepService)
 local Upgrades = require(Shared.Upgrades)
 local Variants = require(Shared.Loot.Variants)
 
 local TILT_LIMIT = math.cos(math.rad(52)) -- loose loot falls off anything steeper
-local TIMESTAMP_SLACK = 0.7 -- oldest press time we accept, to allow for a slow connection
-local ABANDONED = 100 -- seconds before dropped loot is tidied away
-local TICK = 0.15
+local TICK = 0.1
+local WINDFALL = 12 -- most a piece can pay, in ordinary pieces from the richest part you could rob yourself
+local FLAT = Vector3.new(1, 0, 1)
 
 type Loot = {
 	id: string,
 	kind: string,
 	variant: string?,
 	def: LootDefs.LootDef,
-	weight: number,
+	tough: number,
+	cracked: number, -- how much of that has gone
 	spot: string?, -- the spot it is stuck in
 	state: string, -- "Stuck" | "Loose" | "Carried" | "Banked"
 	bone: string, -- "" means the ground
 	at: CFrame, -- relative to the bone, or in the world
-	carriers: { string }, -- user ids, lead first; "g<id>" is that player's goblin
-	pried: number,
-	aloneSince: number,
+	owner: Player?,
 	looseSince: number,
-	streak: number,
-	lastBeat: number,
-	pulls: { [string]: number }, -- carrier to the beat they last heaved on
+	dropped: Player?, -- whoever had it last can't snatch it straight back
 	node: Configuration,
 }
 
@@ -55,8 +52,7 @@ local LootService = {}
 local folder: Folder
 local random = Random.new()
 local loots: { [string]: Loot } = {}
-local carrying: { [Player]: Loot } = {}
-local prying: { [Player]: { loot: Loot, since: number } } = {}
+local stacks: { [Player]: { Loot } } = {}
 local surfaces: { [string]: { bone: string, at: CFrame } } = {} -- +Y points out of the giant
 local inSpot: { [string]: Loot } = {}
 local refillAt: { [string]: number } = {}
@@ -74,8 +70,8 @@ local function publish(loot: Loot)
 	node:SetAttribute("State", loot.state)
 	node:SetAttribute("Bone", loot.bone)
 	node:SetAttribute("At", loot.at)
-	node:SetAttribute("Pried", loot.pried)
-	node:SetAttribute("Carriers", table.concat(loot.carriers, ","))
+	node:SetAttribute("Crack", math.min(1, loot.cracked / loot.tough))
+	node:SetAttribute("Owner", if loot.owner then loot.owner.UserId else 0)
 end
 
 local function create(name: string, kind: string, variant: string?, state: string, bone: string, at: CFrame, from: Vector3?): Loot
@@ -91,9 +87,8 @@ local function create(name: string, kind: string, variant: string?, state: strin
 		node:SetAttribute("From", from)
 	end
 	local loot: Loot = {
-		id = id, kind = kind, variant = variant, def = LootDefs.all[kind], weight = LootDefs.weight(kind, variant), spot = nil,
-		state = state, bone = bone, at = at, carriers = {}, pried = 0, aloneSince = 0, looseSince = os.clock(),
-		streak = 0, lastBeat = 0, pulls = {}, node = node,
+		id = id, kind = kind, variant = variant, def = LootDefs.all[kind], tough = LootDefs.tough(kind, variant), cracked = 0,
+		spot = nil, state = state, bone = bone, at = at, owner = nil, looseSince = os.clock(), dropped = nil, node = node,
 	}
 	loots[id] = loot
 	publish(loot)
@@ -106,301 +101,200 @@ local function remove(loot: Loot)
 	if loot.spot then
 		inSpot[loot.spot] = nil
 	end
-	FleaService.calm(loot.id)
 	loot.node:Destroy()
 end
 
 local function worldFrame(loot: Loot): CFrame
-	return if loot.bone == "" then loot.at else SleepService.bones()[loot.bone] * loot.at
+	return if loot.bone == "" then loot.at else GiantBrain.bones()[loot.bone] * loot.at
 end
 
-local function humans(loot: Loot): { Player }
-	local list = {}
-	for _, id in loot.carriers do
-		local player = if string.sub(id, 1, 1) ~= "g" then Players:GetPlayerByUserId(tonumber(id) :: number) else nil
-		if player then
-			table.insert(list, player)
-		end
+-- Your stack ---------------------------------------------------------------------------------------------------------------
+local function restack(player: Player)
+	local stack = stacks[player] or {}
+	for index, loot in stack do
+		loot.node:SetAttribute("Index", index)
 	end
-	return list
-end
-
--- What everyone under it can lift together, goblins included.
-local function lift(loot: Loot, crew: { Player }): number
-	local total = (#loot.carriers - #crew) * Config.carry.goblinStrength
-	for _, player in crew do
-		total += Upgrades.strength(player)
-	end
-	return total
-end
-
--- Lets loot fall from a point until it lands on the giant or the ground, and makes the noise that deserves.
-local function settle(loot: Loot, from: Vector3, loudness: number)
-	from = Island.ashore(from, 8)
-	local bones = SleepService.bones()
-	local half = loot.def.size.Y / 2
-	local hit = GiantGeometry.raycast(SleepService.giant(), bones, from + Vector3.yAxis, Vector3.new(0, -1, 0), 600)
-	local fall: number
-	if hit and hit.position.Y > 0 and hit.normal.Y > TILT_LIMIT then
-		local frame = GiantGeometry.onSurface(hit.position, hit.normal) * CFrame.new(0, half, 0)
-		loot.bone, loot.at = hit.bone, bones[hit.bone]:ToObjectSpace(frame)
-		fall = from.Y - hit.position.Y
-	else
-		loot.bone, loot.at = "", CFrame.new(from.X, half, from.Z)
-		if hit and hit.position.Y > 0 then
-			-- Landed on something steep: it slides off away from the giant.
-			local out = hit.normal * Vector3.new(1, 0, 1)
-			local rest = hit.position + (if out.Magnitude > 0.01 then out.Unit else Vector3.new(0, 0, -1)) * 24
-			loot.at = CFrame.new(Island.ashore(Vector3.new(rest.X, half, rest.Z), 8))
-		end
-		fall = from.Y
-	end
-	loot.state = "Loose"
-	loot.carriers = {}
-	loot.streak = 0
-	loot.looseSince = os.clock()
-	publish(loot)
-	if loudness > 0 then
-		SleepService.addNoise(Config.noise.dropPerWeight * loot.weight * math.clamp(fall / 18, 0.25, 2.2) * loudness)
-	end
-end
-
-local function syncCarriers(loot: Loot)
-	loot.aloneSince = os.clock()
-	loot.pulls = {}
-	FleaService.follow(loot.id, humans(loot)[1])
-	publish(loot)
-end
-
-local function release(player: Player)
-	local loot = carrying[player]
-	if not loot then
-		return
-	end
-	carrying[player] = nil
-	local from = PlayerState.position(player)
-	local index = table.find(loot.carriers, tostring(player.UserId))
-	if index then
-		table.remove(loot.carriers, index)
-	end
-	local goblin = table.find(loot.carriers, "g" .. player.UserId)
-	if goblin then
-		table.remove(loot.carriers, goblin)
-	end
-	if #humans(loot) == 0 then
-		settle(loot, (from or worldFrame(loot).Position) + Vector3.new(0, 3, 0), Upgrades.loudness(player))
-		FleaService.follow(loot.id, nil)
-	else
-		syncCarriers(loot)
-	end
-end
-LootService.release = release
-
--- What this player has a hand on, if anything.
-function LootService.holding(player: Player): Loot?
-	return carrying[player]
-end
-
--- Knocked flat: whatever was chasing this player has had its fun.
-function LootService.knocked(player: Player)
-	local loot = carrying[player]
-	if loot then
-		FleaService.calm(loot.id)
-	end
-	release(player)
+	player:SetAttribute("Stack", #stack)
 end
 
 local function take(player: Player, loot: Loot)
-	for index = #loot.carriers, 1, -1 do
-		if string.sub(loot.carriers[index], 1, 1) == "g" then
-			table.remove(loot.carriers, index) -- people replace goblins
-		end
+	local stack = stacks[player] or {}
+	stacks[player] = stack
+	table.insert(stack, loot)
+	loot.state, loot.bone, loot.owner, loot.spot = "Carried", "", player, nil
+	loot.node:SetAttribute("Index", #stack)
+	publish(loot)
+	player:SetAttribute("Stack", #stack)
+end
+
+local function room(player: Player): boolean
+	return #(stacks[player] or {}) < Upgrades.stack(player)
+end
+
+-- Lets loot fall from a point until it lands on the giant or the ground.
+local function settle(loot: Loot, from: Vector3)
+	from = Island.ashore(from, 8)
+	local bones = GiantBrain.bones()
+	local half = loot.def.size.Y / 2
+	local hit = if from.Y > 12 then GiantGeometry.raycast(GiantBrain.giant(), bones, from + Vector3.yAxis, Vector3.new(0, -1, 0), 600) else nil
+	if hit and GiantBrain.isDown() and hit.position.Y > 0 and hit.normal.Y > TILT_LIMIT then
+		local frame = GiantGeometry.onSurface(hit.position, hit.normal) * CFrame.new(0, half, 0)
+		loot.bone, loot.at = hit.bone, bones[hit.bone]:ToObjectSpace(frame)
+	else
+		loot.bone, loot.at = "", CFrame.new(from.X, half, from.Z)
 	end
-	loot.state = "Carried"
-	loot.bone = ""
-	table.insert(loot.carriers, tostring(player.UserId))
-	carrying[player] = loot
-	syncCarriers(loot)
+	loot.state, loot.owner = "Loose", nil
+	loot.looseSince = os.clock()
+	publish(loot)
+end
+
+-- Knocked flat: the whole stack goes flying, and anybody may have it.
+function LootService.scatter(player: Player)
+	local stack = stacks[player]
+	if not stack or #stack == 0 then
+		return
+	end
+	stacks[player] = {}
+	player:SetAttribute("Stack", 0)
+	local at = PlayerState.position(player) or Vector3.new(0, 3, -120)
+	for index, loot in stack do
+		local angle = index / #stack * math.pi * 2 + random:NextNumber(-0.4, 0.4)
+		local far = random:NextNumber(9, 19)
+		loot.dropped = player
+		settle(loot, Vector3.new(at.X + math.cos(angle) * far, 4, at.Z + math.sin(angle) * far))
+	end
+	effect("scatter", { who = player.UserId, count = #stack })
+end
+
+-- Puts the top piece down.
+local function drop(player: Player)
+	local stack = stacks[player]
+	local loot = stack and table.remove(stack)
+	if loot then
+		loot.dropped = player
+		settle(loot, (PlayerState.position(player) or worldFrame(loot).Position) + Vector3.new(0, 2, 0))
+		restack(player)
+	end
 end
 
 local function near(player: Player, loot: Loot, reach: number): boolean
 	local position = PlayerState.position(player)
-	if not position then
-		return false
-	end
-	local frame = worldFrame(loot)
-	if loot.state == "Carried" then
-		local lead = humans(loot)[1]
-		local leadAt = lead and PlayerState.position(lead)
-		if not leadAt then
-			return false
-		end
-		frame = CFrame.new(leadAt)
-	end
-	-- Some slack for a player who was moving while their request travelled.
-	return GiantGeometry.boxDistance(frame, loot.def.size, position) <= reach + 7
+	return position ~= nil and GiantGeometry.boxDistance(worldFrame(loot), loot.def.size, position) <= reach
 end
 
-local function pressTime(value: any): number?
-	if not Net.isFiniteNumber(value) then
+-- A bonk on something stuck. Says how worthwhile the hit was, or nil if there was nothing there.
+function LootService.crack(player: Player, id: any, perfect: boolean): number?
+	local loot = type(id) == "string" and loots[id]
+	if not loot or loot.state ~= "Stuck" or not GiantBrain.isDown() or not near(player, loot, Config.bonk.slack) then
 		return nil
 	end
-	local now = workspace:GetServerTimeNow()
-	return if value <= now + 0.1 and value >= now - TIMESTAMP_SLACK then value else nil
-end
-LootService.pressTime = pressTime
-
-local function onPryStart(player: Player, id: any)
-	local loot = type(id) == "string" and loots[id]
-	if not loot or loot.state ~= "Stuck" or carrying[player] or not PlayerState.allow(player, "pry", 0.15) then
-		return
-	end
-	if Levels.of(player) < loot.def.level or not near(player, loot, Config.pry.reach) then
-		return
-	end
-	prying[player] = { loot = loot, since = os.clock() }
-end
-
-local function onPryEnd(player: Player, pressedAt: any)
-	local work = prying[player]
-	prying[player] = nil
-	local at = pressTime(pressedAt)
-	if not work or not at or work.loot.state ~= "Stuck" or os.clock() - work.since < Config.pry.minHold * 0.6 then
-		return
-	end
-	local loot = work.loot
-	if not near(player, loot, Config.pry.reach) then
-		return
-	end
-	if loot.def.awakeOnly and not SleepService.isUp() then
-		SleepService.addNoise(Config.noise.pry.good * Upgrades.loudness(player))
-		return
-	end
-	local grade = Beat.pryGrade(SleepService.giant().snorePeriod, at, loot.def.window * Boosts.ease(player) * Dreams.now().window)
-	loot.pried = math.max(0, loot.pried + Config.pry.gain[grade])
-	SleepService.addNoise(Config.noise.pry[grade] * Upgrades.loudness(player))
-	local free = loot.pried >= loot.def.tough
-	effect("pry", { id = loot.id, who = player.UserId, grade = grade, free = free })
-	if grade == "perfect" then
-		JobService.report(player, "perfect", 1)
-	end
+	loot.cracked += Upgrades.power(player) * (if perfect then 2 else 1)
+	local free = loot.cracked >= loot.tough
 	if free then
-		local from = worldFrame(loot).Position
-		local spot = loot.spot
-		if spot then
-			loot.spot, inSpot[spot] = nil, nil
-			refillAt[spot] = if loot.kind == "Jewel" then math.huge -- one each night
-				elseif spot == "PalmCoin" then os.clock() + 8
-				else os.clock() + Config.loot.refill + random:NextNumber() * Config.loot.refillSpread
+		local frame = worldFrame(loot)
+		if loot.spot then
+			refillAt[loot.spot] = if loot.kind == "Jewel" then math.huge else os.clock() + Config.loot.refill
+			inSpot[loot.spot], loot.spot = nil, nil
 		end
-		FleaService.wake(loot.id, loot.def, loot.variant, from, player)
-		take(player, loot)
+		if room(player) then
+			take(player, loot)
+		else
+			settle(loot, frame.Position + frame.UpVector * 5)
+		end
+		FleaService.wake(loot.id, loot.def, loot.variant, frame.Position, player)
 	else
 		publish(loot)
 	end
+	effect("crack", { id = loot.id, who = player.UserId, free = free, full = free and loot.owner == nil })
+	return Levels.order(loot.def.zone)
 end
 
 local function onGrab(player: Player, id: any)
 	local loot = type(id) == "string" and loots[id]
-	if not loot or carrying[player] or not PlayerState.allow(player, "grab", 0.2) then
+	if not loot or loot.state ~= "Loose" or not PlayerState.allow(player, "grab", 0.05) or not room(player) then
 		return
 	end
-	if loot.state == "Loose" then
-		if Levels.of(player) < loot.def.level then
-			return
-		end
-	elseif loot.state ~= "Carried" or #humans(loot) >= Config.carry.maxCarriers or loot.weight < 2 then
-		return -- small pieces are a one-person job
+	if loot.dropped == player and os.clock() - loot.looseSince < Config.stack.mine then
+		return
 	end
-	if near(player, loot, Config.carry.grabReach) then
+	if near(player, loot, Config.stack.pickup + 16) then
 		take(player, loot)
+		effect("grabbed", { id = loot.id, who = player.UserId })
 	end
 end
 
-local function heaved(loot: Loot, beat: number)
-	loot.streak = if beat - loot.lastBeat == 1 then loot.streak + 1 else 1
-	loot.lastBeat = beat
-	loot.node:SetAttribute("HeaveUntil", workspace:GetServerTimeNow() + Config.heave.lasts)
-	SleepService.addNoise(Config.noise.heave)
-	effect("heave", { id = loot.id, streak = loot.streak })
-	for _, player in humans(loot) do
-		JobService.report(player, "heave", 1)
-	end
-end
-
-local function onHeave(player: Player, pressedAt: any)
-	local loot = carrying[player]
-	local at = pressTime(pressedAt)
-	if not loot or not at or loot.weight < 2 or not PlayerState.allow(player, "heave", 0.25) then
-		return
-	end
-	local hit, beat = Beat.heaveHit(SleepService.giant().snorePeriod, at)
-	if not hit then
-		loot.streak = 0
-		SleepService.addNoise(Config.noise.heaveMiss * Upgrades.loudness(player))
-		effect("heaveMiss", { id = loot.id, who = player.UserId })
-		return
-	end
-	loot.pulls[tostring(player.UserId)] = beat
-	if loot.lastBeat == beat then
-		return
-	end
-	for _, other in humans(loot) do
-		if loot.pulls[tostring(other.UserId)] ~= beat then
-			return -- goblins are always on the beat, people have to press
-		end
-	end
-	heaved(loot, beat)
-end
-
-local function bank(loot: Loot)
-	local crew = humans(loot)
-	local up = SleepService.isUp()
+-- Banking ----------------------------------------------------------------------------------------------------------------------
+local function bank(player: Player)
+	local stack = stacks[player]
+	stacks[player] = {}
+	player:SetAttribute("Stack", 0)
+	local up = GiantBrain.isUp()
 	local dream = Dreams.now()
-	local scale = (if up then Config.carry.awakeBonus else 1) * (1 + Config.carry.crewBonus * (#crew - 1))
-	-- Heist points: how special the piece is, whoever banks it and whichever part of him it came from.
-	local special = Variants.get(loot.variant)
-	local rare = if loot.kind == "Change" then 0.5 else loot.def.xp / Levels.zone(loot.def.zone).xp * (if special then special.xp else 1)
-	local points = math.round(Config.race.points * rare * (if up then Config.carry.awakeBonus else 1))
-	local ids, pay = {}, {}
-	for _, player in crew do
-		carrying[player] = nil
-		local level = Levels.of(player)
-		local value, xp = LootDefs.worth(loot.kind, loot.variant)
-		local share = Levels.helperShare(level, loot.def.level, xp)
+	local count = #stack
+	local haul = Config.stack.pays[math.min(count, #Config.stack.pays)]
+	local scale = haul * (if up then Config.stack.upBonus else 1)
+	local power = Upgrades.power(player)
+	local reach = Levels.reach(power)
+	local most = WINDFALL * LootDefs.all[LootDefs.inZone(reach.key)[1]].value
+	local bonus = (player:GetAttribute("PayBonus") :: number? or 1) * Powers.times(player, "Coins")
+	local luck = Powers.total(player, "Luck") / 100
+
+	local coins, xp, points = 0, 0, 0
+	local pieces = {}
+	for _, loot in stack do
+		local value, gained = LootDefs.worth(loot.kind, loot.variant)
 		if loot.kind == "Change" then
-			value, xp = LootDefs.change(level)
+			value, gained = LootDefs.change(power)
 		end
-		local coins = math.round(value * share * scale * dream.pay * (player:GetAttribute("PayBonus") :: number? or 1))
-		local gained = math.max(1, math.round(xp * share * scale * dream.xp))
-		PlayerState.pay(player, coins)
-		local first, set = PlayerState.banked(player, loot.kind, value * share)
-		PlayerState.addXp(player, gained)
-		RaceService.add(player, points)
-		pay[tostring(player.UserId)] = { coins = coins, xp = gained, points = points, first = first, set = set, helped = share < 1 }
-		table.insert(ids, player.UserId)
+		local special = Variants.get(loot.variant)
+		local rare = if loot.kind == "Change" then 0.5 else loot.def.xp / Levels.zone(loot.def.zone).xp * (if special then special.xp else 1)
+		local lucky = random:NextNumber() < luck
+		value = math.min(value, most)
+		gained = math.min(gained, WINDFALL * reach.xp)
+		local paid = math.round(value * scale * dream.pay * bonus * (if lucky then 2 else 1))
+		coins += paid
+		xp += gained * (if up then Config.stack.upBonus else 1) * dream.xp
+		points += Config.race.points * rare * (if up then 2 else 1)
+		local first, set, star = false, false, nil :: number?
+		if loot.kind ~= "Change" then
+			local before = Powers.stars(Powers.found(player, loot.kind))
+			first, set = PlayerState.banked(player, loot.kind, value)
+			local after = Powers.stars(Powers.found(player, loot.kind))
+			star = if after > before then after else nil
+			-- The first treasure anyone finds goes straight on, so its power is felt at once.
+			if first and #Powers.worn(player) < Levels.slots(Levels.of(player)) then
+				PlayerState.wear(player, loot.kind)
+			end
+		end
+		bankedCount += 1
+		loots[loot.id] = nil
+		loot.state, loot.owner, loot.bone = "Banked", nil, ""
+		loot.node:SetAttribute("Slot", bankedCount)
+		publish(loot)
+		table.insert(pieces, { id = loot.id, kind = loot.kind, variant = loot.variant, coins = paid, first = first, set = set, star = star, lucky = lucky })
 	end
-	for _, player in crew do
-		JobService.report(player, "bank", 1)
-		if Look.RARITY[loot.def.rarity].order >= 3 then
+	coins, xp, points = math.round(coins), math.max(1, math.round(xp)), math.round(points)
+	PlayerState.pay(player, coins)
+	RaceService.add(player, points)
+	effect("bank", { who = player.UserId, pieces = pieces, coins = coins, xp = xp, points = points, haul = haul, up = up })
+	PlayerState.addXp(player, xp)
+
+	JobService.report(player, "bank", count)
+	JobService.report(player, "stack", count, true)
+	for _, piece in pieces do
+		if Look.RARITY[LootDefs.all[piece.kind].rarity].order >= 3 then
 			JobService.report(player, "rare", 1)
 		end
-		if up then
-			JobService.report(player, "awake", 1)
-		end
-		if special then
+		if piece.variant then
 			JobService.report(player, "special", 1)
 		end
 	end
-	bankedCount += 1
-	loot.state, loot.carriers, loot.bone = "Banked", {}, ""
-	loot.node:SetAttribute("Slot", bankedCount)
-	publish(loot)
-	FleaService.calm(loot.id)
-	effect("bank", { id = loot.id, kind = loot.kind, variant = loot.variant, who = ids, pay = pay, double = up })
-	task.delay(1, function()
+	if up then
+		JobService.report(player, "awake", count)
+	end
+	FleaService.leave(player)
+	task.delay(2, function()
 		-- The camp shows the latest haul. Older pieces make room.
-		loots[loot.id] = nil
 		for _, node in folder:GetChildren() do
 			if (node:GetAttribute("Slot") :: number? or math.huge) <= bankedCount - Island.SHELF_SLOTS then
 				node:Destroy()
@@ -409,79 +303,91 @@ local function bank(loot: Loot)
 	end)
 end
 
--- Puts something new in an empty spot.
+-- New treasure -------------------------------------------------------------------------------------------------------------------
 local function fill(spot: MossbackLoot.Spot)
-	local kind = spot.kind or LootDefs.pick(spot.zone, random)
-	local variant = if spot.kind then nil else Variants.roll(random, Dreams.now().luck)
+	local rage = GiantBrain.stage() - 1
+	local kind = spot.kind or LootDefs.pick(spot.zone, random, 1 + 0.3 * rage)
+	local variant = if spot.kind then nil else Variants.roll(random, Dreams.now().luck * (1 + 0.4 * rage))
 	local def = LootDefs.all[kind]
 	local surface = surfaces[spot.id]
 	local loot = create(spot.id, kind, variant, "Stuck", surface.bone, surface.at * CFrame.new(0, def.size.Y * def.proud, 0))
 	loot.spot, inSpot[spot.id] = spot.id, loot
 end
 
-local function tick()
-	local now = os.clock()
-	local bones = SleepService.bones()
-	local up = SleepService.isUp()
-	for _, loot in table.clone(loots) do
-		if loot.state == "Carried" then
-			local crew = humans(loot)
-			local lead = crew[1]
-			if not lead then
-				settle(loot, worldFrame(loot).Position, 1)
-				continue
-			end
-			local over = loot.weight / lift(loot, crew) - 1
-			local at = PlayerState.position(lead)
-			if at and ((at - bankAt) * Vector3.new(1, 0, 1)).Magnitude < bankRadius and at.Y < bankAt.Y + 12 then
-				bank(loot)
-			elseif over > 0.01 then
-				-- Too heavy: it scrapes and bumps along, and somebody might come and help.
-				SleepService.addNoise(Config.noise.drag * math.min(over, 3) * TICK * Upgrades.loudness(lead))
-				if #crew == 1 and #loot.carriers == 1 and now - loot.aloneSince > Config.carry.goblinAfter then
-					table.insert(loot.carriers, "g" .. lead.UserId)
-					publish(loot)
-					effect("goblin", { who = lead.UserId })
-				end
-			end
-		elseif loot.state == "Loose" then
-			if now - loot.looseSince > ABANDONED then
-				remove(loot)
-			elseif loot.bone ~= "" and up and (bones[loot.bone] * loot.at).UpVector.Y < TILT_LIMIT then
-				local frame = bones[loot.bone] * loot.at
-				settle(loot, frame.Position + frame.UpVector * (loot.def.size.Y + 4) + Vector3.new(0, 0, -14), 0)
-			end
-		end
-	end
-	for _, spot in MossbackLoot do
-		if not inSpot[spot.id] and now >= (refillAt[spot.id] or 0) then
-			fill(spot)
-		end
-	end
-	FleaService.tick()
-end
-
--- A new night: everything still stuck is swapped for something fresh.
+-- He has just hit the ground: everything on him is fresh.
 function LootService.refill()
 	for _, loot in table.clone(loots) do
-		if loot.state == "Loose" or loot.state == "Stuck" then
+		if loot.state == "Stuck" then
 			remove(loot)
 		end
 	end
+	table.clear(refillAt)
 	for _, spot in MossbackLoot do
 		fill(spot)
 	end
 end
 
--- Standing up empties its pockets onto the ground in front of it.
-function LootService.dropChange()
-	local bones = SleepService.bones()
-	for index = 1, 6 do
-		local from = bones.Belly * Vector3.new(24, 14, -52)
-		local angle = math.rad(-170 + index * 25)
-		local spread = 26 + index * 7
-		local rest = Vector3.new(from.X + math.cos(angle) * spread, LootDefs.all.Change.size.Y / 2, from.Z + math.sin(angle) * spread)
-		create("Change", "Change", nil, "Loose", "", CFrame.new(rest), from)
+-- Something falls out of his pockets and bounces across the grass. Everybody nearby gets something they could have cracked.
+local function shed(count: number)
+	local bones = GiantBrain.bones()
+	local from = bones.Belly * Vector3.new(0, 14, -44)
+	for _, player in Players:GetPlayers() do
+		if not player:GetAttribute("Loaded") or player:GetAttribute("Dashing") then
+			continue
+		end
+		local zone = Levels.reach(Upgrades.power(player))
+		local at = PlayerState.position(player) or from
+		for _ = 1, count do
+			local kind = if random:NextNumber() < 0.45 then "Change" else LootDefs.pick(zone.key, random, 1)
+			local variant = if kind == "Change" then nil else Variants.roll(random, Dreams.now().luck)
+			local angle, far = random:NextNumber(0, math.pi * 2), random:NextNumber(20, 52)
+			local rest = Island.ashore(Vector3.new(at.X + math.cos(angle) * far, LootDefs.all[kind].size.Y / 2, at.Z + math.sin(angle) * far), 12)
+			create("Shed", kind, variant, "Loose", "", CFrame.new(rest) * CFrame.Angles(0, angle, 0), from)
+		end
+	end
+	effect("shed", { from = from })
+end
+
+local function tick()
+	local now = os.clock()
+	for player, stack in stacks do
+		if #stack == 0 then
+			continue
+		end
+		local at = PlayerState.position(player)
+		if at and ((at - bankAt) * FLAT).Magnitude < bankRadius and at.Y < bankAt.Y + 14 then
+			bank(player)
+		end
+	end
+	local up = GiantBrain.isUp()
+	local bones = GiantBrain.bones()
+	for _, loot in table.clone(loots) do
+		if loot.state ~= "Loose" then
+			continue
+		end
+		if now - loot.looseSince > Config.loot.loose then
+			remove(loot)
+		elseif loot.bone ~= "" and up then
+			-- He is getting up, and it slides off him.
+			settle(loot, (bones[loot.bone] * loot.at).Position + Vector3.new(random:NextNumber(-20, 20), 0, -30))
+			loot.bone, loot.at = "", CFrame.new(loot.at.X, loot.def.size.Y / 2, loot.at.Z)
+			publish(loot)
+		end
+	end
+	if GiantBrain.isDown() then
+		for _, spot in MossbackLoot do
+			if not inSpot[spot.id] and now >= (refillAt[spot.id] or 0) then
+				fill(spot)
+			end
+		end
+	end
+	FleaService.tick()
+end
+
+-- For tests: a ready-made stack.
+function LootService.gift(player: Player, count: number)
+	for index = 1, count do
+		take(player, create("Gift", LootDefs.book[(index * 7 - 1) % #LootDefs.book + 1], nil, "Loose", "", CFrame.new(0, 4, -120)))
 	end
 end
 
@@ -492,8 +398,8 @@ function LootService.start(campAt: Vector3, campRadius: number)
 	folder.Parent = ReplicatedStorage
 
 	-- Find each spot once, on the pose the spots were written for.
-	local giant = SleepService.giant()
-	local slump = GiantPose.evaluate(giant, { phase = "Asleep", start = 0, duration = 1e9, rest = "Slump", next = "Slump", stir = 0 }, 0)
+	local giant = GiantBrain.giant()
+	local slump = GiantPose.evaluate(giant, GiantCycle.DEFAULT, 0)
 	for _, spot in MossbackLoot do
 		local hit = GiantGeometry.raycast(giant, slump, spot.from, spot.toward, 400)
 		assert(hit, "No surface under loot spot " .. spot.id)
@@ -501,28 +407,23 @@ function LootService.start(campAt: Vector3, campRadius: number)
 	end
 	LootService.refill()
 
-	Net.event("PryStart").OnServerEvent:Connect(onPryStart)
-	Net.event("PryEnd").OnServerEvent:Connect(onPryEnd)
 	Net.event("Grab").OnServerEvent:Connect(onGrab)
-	Net.event("Heave").OnServerEvent:Connect(onHeave)
 	Net.event("Drop").OnServerEvent:Connect(function(player)
-		if PlayerState.allow(player, "drop", 0.2) then
-			release(player)
+		if PlayerState.allow(player, "drop", 0.15) then
+			drop(player)
 		end
 	end)
 	Players.PlayerRemoving:Connect(function(player)
-		prying[player] = nil
-		release(player)
+		LootService.scatter(player)
+		stacks[player] = nil
 	end)
-	SleepService.onPhase(function(phase)
-		if phase == "Asleep" and SleepService.sleptFor() < 1 then
+	GiantBrain.onPhase(function(_, reason)
+		if reason == "landed" then
 			LootService.refill()
-		elseif phase == "Awake" then
-			task.wait(Config.cycle.hush + 9)
-			if SleepService.isUp() then
-				LootService.dropChange()
-			end
 		end
+	end)
+	GiantBrain.onDrop(function()
+		shed(math.round(2 * Dreams.now().drops))
 	end)
 	task.spawn(function()
 		while true do

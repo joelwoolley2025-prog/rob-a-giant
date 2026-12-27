@@ -1,6 +1,6 @@
 # Progress
 
-Re-read this and [GDD.md](GDD.md) after any context compaction. Current milestone: **M2, levels and loot pass**. It lives on `main` at github.com/joelwoolley2025-prog/rob-a-giant. The harder wake pass below is on the `mac-setup-harder-wake` branch: it passes the bot tests on the Mac, but **nobody has played it yet**.
+Re-read this, [GAMEPLAY.md](GAMEPLAY.md) and [GDD.md](GDD.md) after any context compaction. GAMEPLAY.md is the current core loop and wins over the older passes below. Current milestone: **M2, levels and loot pass**. It lives on `main` at github.com/joelwoolley2025-prog/rob-a-giant. The harder wake pass below is on the `mac-setup-harder-wake` branch: it passes the bot tests on the Mac, but **nobody has played it yet**.
 
 **M1 playtest verdict (2026-12-26): "It wasn't fun yet."** The producer did not say why, and then set the current direction: "focus primarily on looks, gui, sounds, ect. go for the same gui and game feel as steal an egg". So the core loop has not been changed or proven fun. Ask again once the new look has been played.
 
@@ -150,24 +150,43 @@ Checked outside Studio on 2026-12-26, by running the shared modules on their own
 
 **Not tested:** how anything sounds, a real person playing, the race and crown with two or more players, Dream Dash tiers 2 to 4 in play, boulders on several players, real phones, saves (see "Studio can't use data stores yet" below).
 
+### Knock him down, then rob him (built and bot-tested 2026-12-27)
+
+The producer's second verdict on the loop: *"climbing an almost permanently sleeping giant to steal invaluable coins is not fun. overhaul the gameplay but ROUGHLY keep the them. but the music and graphics are great."* So the core loop is new; [GAMEPLAY.md](GAMEPLAY.md) describes it. The look and the tunes were left alone, apart from what the new loop needed (sore spots, weapons, mushrooms, new poses, a drum track only at rage 4 and 5).
+
+| Check, in Studio on the Mac | Result |
+|---|---|
+| Solo bot, level 1, fresh start, 60 s | Pass: knocked him out, banked 4, 0 code errors, 59 FPS |
+| Solo bot, level 25, 60 s | Pass: knocked him out, banked 3, 0 code errors, 59 FPS |
+| Bot that never dodges or times anything | About 40% dizzy after 40 s, so roughly a minute and a half for a knockout (before the bar was cut from 45 to 38) |
+| Level 25 at rage 5, Furious Giant | Not knocked out in 56 s, thrown off 5 times |
+| Stomp, wave, slam, leap, boulder, swat, shake, flea bite | Each seen to hit |
+| A hit scatters the stack, and it can be picked up again | Pass |
+| Boulders bonked back | Pass, 12 of them; the last knocked him out |
+| End of a night: new twist announced, rage back to 1 | Pass, solo |
+| Powers, Upgrades and Tonight windows opened by mouse; a treasure put on and taken off, an upgrade bought | Pass |
+| Phone layout, iPhone 13 simulated | Pass, after keeping pop-up cards off the Dodge button |
+| Dream Dash tier 1 | Pass, gold in 12.5 s, after fixing a call to a function the rewrite had removed |
+| Progress, by simulation of a good solo player | Belt 5 min, Pockets 8, Beard 30, Ears 72, Crown 109 |
+
+**Not tested:** a real person playing it start to finish, two or more players together (shared bar, stealing scattered treasure, the podium), how the new sounds sit together, gamepad, real phones, Dream Dash tiers 2 to 5 since the change, saves.
+
 ## Next
 
-1. Producer plays the new wake, the race and Dream Dash with a friend. Is the fist fair? Is the music right?
-2. Producer creates the five developer products and plays from a fresh start.
-3. Act on that. If the loop is the problem, change the loop before adding content.
-4. Finish M2: the full first three minutes, proper climb, carry and glide animations, pings and emotes.
+1. Producer plays it. Is bonking up him fun? Is he too easy or too hard? Is the first minute clear without help?
+2. Play with a friend.
+3. Producer creates the five developer products.
+4. Then: more moves for the high rage levels, a second giant.
 
 ## Known issues
 
 - **A crew was once flung about 190,000 studs away.** Seen in 1 of the 5 lagged crew runs before the fix, as a helper joined a haul while the giant was awake. The cause is not proven. Players no longer collide with each other, speed is capped, and anyone past 1,500 studs goes back to camp. The cap has not fired since (2 runs). The lab bot keeps a flight recorder in case it returns.
-- **Helpers can't steer.** Only the lead carrier chooses the direction.
-- **Other players don't see your glider**, and they see loot over your head while you climb, not on your back.
+- **Other players don't see your glider or your dodge**, only your bonks.
 - **No sliding or rolling on loot yet.** Climb, carry and glide are simple code-driven arm poses, not finished animations. No pings or emotes. All are M2 or M3.
 - **No true hit-stop or slow motion.** Roblox can't slow time, so a pry kicks the camera and a near miss drains the colour.
 - **Poses are hard to judge under the producer's avatar bundle**, which hides most of the body. Check on a plain R15 character.
 - **Material generation fails every time**, so surfaces use Roblox's built-in materials. The goblin mesh was refused by moderation, so it is built from parts.
 - **The server trusts where a rider says they are.** It checks reach from that place, but not speed. Needs hardening by M5.
-- **The Crown Jewel is easy to glide home** (9 s, solo). Balance after the playtest.
 - **Big avatar accessories can fill the camera** at spawn.
 - **Console noise that isn't ours.** An empty playtest already logs a `HttpRequestsCache` data store access message and an asset-type error for `203785492`. The place had no other scripts, so the source is outside our code and not yet traced. Any *other* message counts as a failure.
 - **Studio can't use data stores yet.** Seen again in the new place on 2026-12-26: each playtest logs one `StudioAccessToApisNotAllowed` error and carries on. "Studio access to APIs" is off for this experience. Until then Studio playtests start from nothing. It is an experience setting, so the producer turns it on.
@@ -200,6 +219,13 @@ Checked outside Studio on 2026-12-26, by running the shared modules on their own
 | 2026-12-26 | The fist is client-judged like stomps and fleas; the server only pays for an escape it saw start | Same trust as the rest of the wake. |
 | 2026-12-26 | The race scores rarity, not coins | Otherwise the highest level always wins. |
 | 2026-12-26 | No stealing from other players | The brief is co-op first; competition is a race. Producer can overrule. |
+| 2026-12-27 | He is awake; players knock him down and rob him | Producer: "climbing an almost permanently sleeping giant to steal invaluable coins is not fun". |
+| 2026-12-27 | One verb, BONK, with lock-on and a bounce | Works with one button on a phone, turns climbing into a chain, and does the prying too. |
+| 2026-12-27 | The dizzy bar measures skill, power only changes coins and what you can crack | Friends of any level can play together, and nobody waits for the strongest player. |
+| 2026-12-27 | Treasure has toughness, not a level lock | Anyone may try anything, and everybody's bonks add up. |
+| 2026-12-27 | Every treasure has a power, up to five worn at once | Coins alone gave nothing to want. Copies add stars, so finding the same thing again is still good. |
+| 2026-12-27 | Getting hit scatters your stack but never sends you home | The loss is the treasure, not your time. |
+| 2026-12-27 | HEAVE, shared carrying, the fist, nose-hair wake, padlocks and the M1 lab probes are gone | They served the sleeping loop. All of it is in Git at `98a9ff7`. |
 
 ## Setup
 
@@ -232,7 +258,7 @@ This is the Mac setup. The project started on a Windows PC; nothing from that ma
 - Open new places from Studio's home screen, not File > New. On 2026-12-26 File > New started a second copy of Studio, which signed the first one out.
 - The place is **Rob a Giant**, made on this Mac on 2026-12-26 and saved privately to the producer's account: place `72732668546150`, experience `10795047427`. Team Create is on, sharing its data for AI training is off. It holds only a baseplate, a spawn point and the three folders; the old "Untitled Experience" is left as it was.
 - Script Sync does not survive a first save to Roblox. The place reopens without it, so link the three folders again.
-- Solo bot tests: `StudioTestService:ExecutePlayModeAsync({ bot = "solo", players = 1, seconds = 66, wakeAt = 12, level = 1, strength = 1 })`. It stays in one window. Other bots: `"dash"` with `tiers = "1,5"`, and `"limp"`, which never fights back.
+- Solo bot tests: `StudioTestService:ExecutePlayModeAsync({ bot = "solo", players = 1, seconds = 60, level = 1, power = 1, stage = 1 })`. It stays in one window. `power` is a Bonker level, `stage` his rage, `koAt = 10` knocks him over after 10 s, `act = "Slam"` makes him do only that. Other bots: `"toddler"`, who never dodges or times anything, and `"dash"` with `tiers = "1,5"`. The result is printed as `LABRESULT {...}`.
 - Multi-client tests open more copies of Studio. That has not been tried on this Mac, and a second copy is what signed the first one out.
 - New places use Roblox's newer player scripts. A script that wants to walk the character has to call `Humanoid:Move` in `PreAnimation`; in `PreSimulation` it is ignored.
 - Studio MCP mouse clicks land 58 pixels lower than where they are aimed: subtract the top bar.

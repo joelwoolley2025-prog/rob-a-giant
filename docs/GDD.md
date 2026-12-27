@@ -7,8 +7,9 @@ This is the producer's brief, kept word for word below. Changes agreed since the
 | Date | Change |
 |---|---|
 | 2026-12-26 | **Sharper twist: "Wake it on purpose."** Every rival sells "don't wake the giant". Here, crews can choose to wake it. The best loot only shakes loose while the giant is standing, so the server decides when to go loud. Noise and the maximum timer still wake it as the brief describes. Nothing else in the brief is dropped. Approved by the producer. |
+| 2026-12-27 | **New core loop: "Knock him down, then rob him."** The producer played the sleeping version and said climbing him to steal coins that don't matter is not fun. He is now awake and hunting you; you bonk him dizzy, rob him while he is down, and run. It replaces the core loop, the server cycle, prying, noise, HEAVE, shared carrying and level-locked body parts below. The full design is in [GAMEPLAY.md](GAMEPLAY.md). The theme, look, music, revenue rules and engineering rules still stand. |
 
-What the twist adds, to be tested in the M1 grey-box:
+What the first twist added, to be tested in the M1 grey-box:
 
 - **A deliberate wake.** A crew action on the giant fills the noise meter on purpose. It takes real effort, everyone sees it coming, and one player alone cannot use it to grief a full server.
 - **Wake-only loot.** Some of the best pieces are stuck fast while the giant sleeps and shake loose when it stands.

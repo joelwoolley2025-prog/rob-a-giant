@@ -1,6 +1,6 @@
 --!strict
--- Lab only. Plays the real game through the real client code: goes to loot, pries on the beat, glides home, banks.
--- It is placed next to its target instead of climbing there; climbing is tested separately.
+-- Lab only. Plays the real game through the real client code: bonks him, dodges a bit, robs him, runs it home.
+-- "solo" plays like a decent player. "toddler" never dodges and never times anything. "dash" runs the Dream Dash.
 
 while not workspace:GetAttribute("GameReady") do
 	if workspace:GetAttribute("LabProbe") then
@@ -16,8 +16,10 @@ local LogService = game:GetService("LogService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local Beat = require(ReplicatedStorage.Shared.Beat)
+local GiantCycle = require(ReplicatedStorage.Shared.Giant.GiantCycle)
+local Island = require(ReplicatedStorage.Shared.Island)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 
 local errors: { string } = {}
 LogService.MessageOut:Connect(function(message, kind)
@@ -30,10 +32,11 @@ while not _G.RobAGiant do
 	task.wait()
 end
 local game_ = _G.RobAGiant
-local mover, loot, interact, grab = game_.mover, game_.loot, game_.interact, game_.grab
+local mover, loot, bonk, dangers, interact = game_.mover, game_.loot, game_.bonk, game_.dangers, game_.interact
 local me = Players.LocalPlayer
-local plan = workspace:GetAttribute("LabBot") :: string -- "solo" takes different loot, "crew" shares one piece
-local random = Random.new(me.UserId)
+local plan = workspace:GetAttribute("LabBot") :: string
+local random = Random.new(me.UserId + os.time())
+local FLAT = Vector3.new(1, 0, 1)
 -- Where the bot wants to walk, and whether to jump. Roblox's player scripts write the walking direction every frame, and
 -- the character reads it before PreSimulation, so it has to be written in between: in PreAnimation. Any later and the bot
 -- stands still.
@@ -50,62 +53,40 @@ RunService.PreAnimation:Connect(function()
 	end
 end)
 
-local counts = { walked = 0, pry = 0, bank = 0, helped = 0, heave = 0, worstGap = 0, frames = 0, downs = 0, stuck = 0, grabbed = 0, escaped = 0, flicked = 0, boulders = 0, dash = {} :: { string }, dashNow = "", modes = {} :: { string }, bites = 0, chased = 0, closest = 999, gapNotes = {} :: { string } }
+local counts = {
+	bonks = {} :: { [string]: number }, perfect = 0, bestChain = 0, banked = 0, hauls = 0, bestHaul = 0, knockouts = {} :: { string }, hits = {} :: { [string]: number },
+	flung = 0, dodges = 0, scattered = 0, frames = 0, bought = 0, slow = 0, highest = 0, dash = {} :: { string }, dashNow = "", notes = {} :: { string },
+}
 local began = os.clock()
-local wasDown = false
+local function note(text: string)
+	if #counts.notes < 30 then
+		table.insert(counts.notes, string.format("%.0fs %s", os.clock() - began, text))
+	end
+end
 
 Net.event("Effect").OnClientEvent:Connect(function(kind: string, data: any)
-	if kind == "bank" and table.find(data.who, me.UserId) then
-		counts.bank += 1
-	elseif kind == "heave" then
-		counts.heave += 1
+	if kind == "bank" and data.who == me.UserId then
+		counts.banked += #data.pieces
+		counts.hauls += 1
+		counts.bestHaul = math.max(counts.bestHaul, #data.pieces)
+		note(string.format("banked %d for %d coins", #data.pieces, data.coins))
+	elseif kind == "knockout" then
+		table.insert(counts.knockouts, string.format("%.0fs rage %d", os.clock() - began, data.stage))
+	elseif kind == "scatter" and data.who == me.UserId then
+		counts.scattered += data.count
 	end
 end)
-
--- How often the fleas gave chase, how near they came, and how often they won.
-local Fleas = require(ReplicatedStorage.Client.Fleas)
-local running = false
 local down = mover.onDown
 mover.onDown = function(why: string)
-	counts.bites += if why == "flea" then 1 else 0
-	counts.boulders += if why == "boulder" then 1 else 0
-	counts.flicked += if why == "flick" then 1 else 0
+	counts.hits[why] = (counts.hits[why] or 0) + 1
 	down(why)
 end
-RunService.PostSimulation:Connect(function()
-	if Fleas.chasing() ~= running then
-		running = not running
-		counts.chased += if running then 1 else 0
-	end
-	counts.closest = math.min(counts.closest, Fleas.gap)
-end)
-
--- PreAnimation comes straight after drawing, so this compares what was actually on screen.
-RunService.PreAnimation:Connect(function()
+RunService.PreAnimation:Connect(function(dt)
 	counts.frames += 1
-	local label = mover.mode
-	if #counts.modes < 40 and not string.find(counts.modes[#counts.modes] or "", label .. "$") then
-		table.insert(counts.modes, string.format("%.1f %s", os.clock() - began, label))
-	end
-	if (mover.mode == "Down") ~= wasDown then
-		wasDown = not wasDown
-		counts.downs += if wasDown then 1 else 0
-	end
-	-- Loot must sit where its lead's hands are, on every screen.
-	for _, view in loot.views do
-		if view.state == "Carried" and os.clock() - view.blendAt > 0.6 and not loot.climbing then
-			local frame = loot:carryFrame(view)
-			if frame then
-				local gap = ((view.shown.Position - frame.Position) * Vector3.new(1, 0, 1)).Magnitude
-				if gap > counts.worstGap then
-					counts.worstGap = gap
-					if gap > 3 and #counts.gapNotes < 6 then
-						table.insert(counts.gapNotes, string.format("%.1fs %s gap %.0f carriers %s mode %s part (%.0f %.0f %.0f) frame (%.0f %.0f %.0f) blend %.1fs ago", os.clock() - began, view.id, gap,
-							table.concat(view.carriers, "+"), mover.mode, view.shown.Position.X, view.shown.Position.Y, view.shown.Position.Z, frame.X, frame.Y, frame.Z, os.clock() - view.blendAt))
-					end
-				end
-			end
-		end
+	counts.slow += if dt > 1 / 30 then 1 else 0
+	counts.bestChain = math.max(counts.bestChain, bonk.chain)
+	if mover.root then
+		counts.highest = math.max(counts.highest, mover.root.Position.Y)
 	end
 end)
 
@@ -118,105 +99,13 @@ RunService.PostSimulation:Connect(function()
 		return
 	end
 	local v = root.AssemblyLinearVelocity
-	local near = ""
-	for _, other in Players:GetPlayers() do
-		local body = other ~= me and other.Character and other.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if body then
-			local rel = root.CFrame:PointToObjectSpace(body.Position)
-			near ..= string.format(" %s(%.1f %.1f %.1f)", other.Name, rel.X, rel.Y, rel.Z)
-		end
-	end
-	local held, slot = loot:mine()
-	table.insert(recent, string.format("%.2f at(%.0f %.0f %.0f) v(%.0f %.0f %.0f) %s bone %s slot %d%s", os.clock() - began,
-		root.Position.X, root.Position.Y, root.Position.Z, v.X, v.Y, v.Z, mover.mode, mover:bone() or "-", if held then slot else 0, near))
+	table.insert(recent, string.format("%.2f at(%.0f %.0f %.0f) v(%.0f %.0f %.0f) %s bone %s", os.clock() - began,
+		root.Position.X, root.Position.Y, root.Position.Z, v.X, v.Y, v.Z, mover.mode, mover:bone() or "-"))
 	if #recent > 10 then
 		table.remove(recent, 1)
 	end
-	if v.Magnitude > 260 then
+	if v.Magnitude > 460 then
 		flight = table.clone(recent)
-		local names = {}
-		for _, part in workspace:GetPartsInPart(root) do
-			table.insert(names, part:GetFullName())
-		end
-		table.insert(flight, "inside: " .. table.concat(names, ", "))
-	end
-end)
-
-local function untilBeat(split: number)
-	local wait = Beat.untilNext(4.8, workspace:GetServerTimeNow(), split)
-	if wait < 0.6 then
-		wait += 4.8 / split
-	end
-	task.wait(wait)
-end
-
-local function drive(to: Vector3, seconds: number, done: () -> boolean)
-	local stop = os.clock() + seconds
-	local lastJump = 0
-	local stuckAt, stuckFor = Vector3.zero, os.clock()
-	while os.clock() < stop and not done() do
-		local root, humanoid = mover.root, mover.humanoid
-		if root and humanoid then
-			local at = root.Position
-			-- The boots stand between the giant and the camp. Go out to the side, then down past them, then in.
-			-- Turning in too early sends it back out again, and it dithers on the line with a heavy piece.
-			local beside = at.Y < 26 and at.Z > -168
-			local goal = to
-			if beside then
-				local side = if at.X < 0 then -1 else 1
-				goal = if math.abs(at.X) < 78 then Vector3.new(side * 88, 0, math.min(at.Z, -120)) else Vector3.new(side * 84, 0, -176)
-			end
-			local away = (goal - at) * Vector3.new(1, 0, 1)
-			if away.Magnitude > 2 then
-				-- Look where it is going: on a wall, forward means up.
-				workspace.CurrentCamera.CFrame = CFrame.lookAt(root.Position - away.Unit * 16 + Vector3.new(0, 7, 0), root.Position)
-			end
-			wish = if away.Magnitude > 2 then away.Unit else Vector3.zero
-			counts.walked += if humanoid.MoveDirection.Magnitude > 0.5 then 1 else 0
-			-- It can only walk straight, so lift it over whatever a person would jump or climb.
-			if (root.Position - stuckAt).Magnitude > 3 then
-				stuckAt, stuckFor = root.Position, os.clock()
-			elseif os.clock() - stuckFor > 1.2 and mover.mode ~= "Down" and mover.mode ~= "Held" then
-				counts.stuck += 1
-				stuckFor = os.clock()
-				mover:place(root.CFrame + Vector3.new(0, 14, 0))
-			end
-			if os.clock() - lastJump > 0.3 then
-				lastJump = os.clock()
-				mover:jump()
-			end
-			local held = loot:mine()
-			if held and held.weight >= 2 and Beat.heaveHit(4.8, workspace:GetServerTimeNow()) then
-				interact:pull()
-				task.wait(0.35)
-			end
-		end
-		RunService.PreSimulation:Wait()
-	end
-	wish = nil
-end
-
--- Caught in a fist: press on the squeeze, a little late now and then, like a person would.
-Net.event("Effect").OnClientEvent:Connect(function(kind: string)
-	if kind == "escaped" then
-		counts.escaped += 1
-	end
-end)
-task.spawn(function()
-	local was = false
-	while true do
-		task.wait()
-		if grab.held ~= was then
-			was = grab.held
-			counts.grabbed += if was then 1 else 0
-		end
-		if grab.held and plan ~= "limp" then
-			local _, hot = grab.ring()
-			if hot and random:NextNumber() < 0.8 then
-				interact:use()
-				task.wait(0.4)
-			end
-		end
 	end
 end)
 
@@ -287,99 +176,186 @@ local function runDash(tier: number)
 	task.wait(5)
 end
 
+local function face(at: Vector3)
+	local root = mover.root
+	if root then
+		local away = (at - root.Position) * FLAT
+		away = if away.Magnitude > 1 then away.Unit else root.CFrame.LookVector
+		workspace.CurrentCamera.CFrame = CFrame.lookAt(root.Position - away * 17 + Vector3.new(0, 6, 0), root.Position + Vector3.new(0, 5, 0) + away * 10)
+	end
+end
+
+bonk.onHit = function(kind: string, perfect: boolean)
+	counts.bonks[kind] = (counts.bonks[kind] or 0) + 1
+	counts.perfect += if perfect then 1 else 0
+end
+
+-- The wave about to run underfoot, if there is one.
+local lastWave = 0
+local function wary()
+	local root, humanoid = mover.root, mover.humanoid
+	if not root or not humanoid or plan == "toddler" then
+		return
+	end
+	for _, danger in dangers.soon(root.Position) do
+		if danger == "wave" and os.clock() - lastWave > 0.4 then
+			lastWave = os.clock()
+			if random:NextNumber() < 0.8 then
+				hop = true
+			end
+		elseif danger == "ring" and random:NextNumber() < 0.12 then
+			if mover:dodge() then
+				counts.dodges += 1
+			end
+		end
+	end
+end
+
 task.spawn(function()
-	task.wait(6)
+	task.wait(3)
 	if plan == "dash" then
 		for _, tier in string.split(workspace:GetAttribute("LabTiers") :: string? or "1", ",") do
 			runDash(tonumber(tier) :: number)
 		end
 		return
-	elseif plan == "limp" then
-		-- Wait to be flicked and put back at camp, then go and stand on a shoulder until he shakes.
-		while counts.flicked == 0 do
-			task.wait(0.1)
-		end
-		task.wait(5)
-		local body = mover.body
-		for _ = 1, 12 do
-			if mover.mode == "Free" then
-				mover:place(CFrame.new(body.bones.Chest * Vector3.new(-56, 64, 0)))
-			end
-			task.wait(1)
-		end
+	end
+	if plan == "watch" then
+		mover:place(CFrame.new(46, 4, -128))
+		mover.safeUntil = math.huge
 		return
 	end
+	if plan == "golfer" then
+		-- Waits where the boulders land, untouchable, and hits every one of them back.
+		mover:place(CFrame.new(0, 4, -128))
+		mover.safeUntil = math.huge
+		while true do
+			RunService.PreSimulation:Wait()
+			for _, rock in dangers.boulders do
+				if rock.landed and not rock.back then
+					face(rock.at)
+				end
+			end
+			if bonk.target and bonk.target.kind == "boulder" then
+				bonk.press()
+			end
+		end
+	end
+	if plan == "dummy" then
+		-- Stands about asking for it, in whatever place the next blow is meant for. Picks up what he drops.
+		mover:place(CFrame.new(46, 4, -128))
+		while true do
+			RunService.PreSimulation:Wait()
+			local act = GiantCycle.read().act.kind
+			local root = mover.root
+			if string.sub(act, 1, 4) ~= "Swat" and root and mover.mode ~= "Down" and ((root.Position - Vector3.new(46, 4, -120)) * FLAT).Magnitude > 24 then
+				mover:place(CFrame.new(46, 4, -120))
+			end
+			if string.sub(act, 1, 4) == "Swat" and mover.mode ~= "Down" and os.clock() > mover.safeUntil then
+				local at = if act == "SwatHigh" then mover.body.bones.Chest * Vector3.new(0, 30, -90) else mover.body.bones.Pelvis * Vector3.new(0, 20, -84)
+				mover:place(CFrame.new(at))
+			end
+		end
+	end
+	local home = false
 	while true do
-		task.wait(0.3)
-		if mover.mode == "Down" or mover.mode == "Held" or not mover.root then
+		RunService.PreSimulation:Wait()
+		local root = mover.root
+		if not root or mover.mode == "Down" then
+			wish = nil
 			continue
 		end
-		local wanted: any = nil
-		if plan == "crew" then
-			-- Everyone goes for the same heavy piece.
-			for _, view in loot.views do
-				if view.weight >= 2 and not view.def.awakeOnly and view.state == "Carried" and #view.carriers < 4 then
-					wanted = view
-					break
+		local cycle = GiantCycle.read()
+		local _, load, count = loot:mine()
+		local left = cycle.start + cycle.duration - workspace:GetServerTimeNow()
+		if count == 0 then
+			home = false
+		elseif load >= 1 or (cycle.phase ~= "Asleep") or left < 11 then
+			home = true
+		end
+		if home then
+			face(Island.BANK)
+			local way = (Island.BANK - root.Position) * FLAT
+			wish = if way.Magnitude > 1 then way.Unit else Vector3.zero
+			if root.Position.Y > 20 and mover.mode == "Free" then
+				hop = true
+				if root.AssemblyLinearVelocity.Y < -8 then
+					mover:jump()
 				end
 			end
-		end
-		if not wanted then
-			local list = {}
-			for _, view in loot.views do
-				if (view.state == "Stuck" or view.state == "Loose") and not view.locked and not (view.def.awakeOnly and not interact.up)
-					and (plan ~= "crew" or view.weight >= 2) then
-					table.insert(list, view)
-				end
-			end
-			table.sort(list, function(a, b)
-				return a.id < b.id
-			end)
-			wanted = if plan == "crew" then list[1] else list[random:NextInteger(1, math.max(1, #list))]
-		end
-		if not wanted then
+			wary()
 			continue
 		end
-		mover:place(CFrame.new(wanted.shown.Position + wanted.shown.UpVector * 4 + Vector3.new(0, 3, 0)))
-		task.wait(0.4)
-		local tries = 0
-		while wanted.state == "Stuck" and tries < 6 and not loot:mine() and mover.mode ~= "Held" do
-			tries += 1
-			mover:place(CFrame.new(wanted.shown.Position + wanted.shown.UpVector * 4 + Vector3.new(0, 2, 0)))
-			interact.target = wanted
-			interact:use()
-			counts.pry += 1
-			-- Hold still beside it, wherever the giant moves it.
-			local hold = RunService.PreSimulation:Connect(function()
-				if mover.root and mover.mode ~= "Down" and mover.mode ~= "Held" then
-					mover:place(CFrame.new(wanted.shown.Position + wanted.shown.UpVector * 3 + Vector3.new(0, 1, 0)))
+		local target = bonk.target
+		if target then
+			local at = target.at()
+			if at then
+				-- Hold off for the top of the bounce most of the time, as a person would try to.
+				local waiting = plan ~= "toddler" and mover.airFor > 0 and mover.topAt > os.clock() and random:NextNumber() < 0.97
+				if not waiting then
+					bonk.press()
 				end
-			end)
-			untilBeat(2)
-			interact:stopPry(true)
-			hold:Disconnect()
-			task.wait(0.5)
-		end
-		if not loot:mine() and (wanted.state == "Loose" or (wanted.state == "Carried" and wanted.weight >= 2)) then
-			local lead = wanted.shown.Position
-			mover:place(CFrame.new(lead + Vector3.new(3, 0, 3)))
-			Net.event("Grab"):FireServer(wanted.id)
-			task.wait(0.6)
-			if loot:mine() then
-				counts.helped += 1
 			end
 		end
-		if loot:mine() then
-			drive(Vector3.new(0, 0, -205), 40, function()
-				return loot:mine() == nil
-			end)
+		-- Head for something worth hitting.
+		local goal: Vector3? = nil
+		if cycle.phase == "Awake" then
+			local best = math.huge
+			for _, bone in { "FootL", "FootR" } do
+				local at = mover.body.bones[bone] * Vector3.new(0, -10, -56)
+				local far = ((at - root.Position) * FLAT).Magnitude
+				if far < best then
+					goal, best = at, far
+				end
+			end
+		else
+			local best = math.huge
+			local power = Upgrades.power(me)
+			for _, view in loot.views do
+				if view.state == "Loose" or (view.state == "Stuck" and cycle.act.kind == "Rest" and view.tough / power < 9) then
+					local far = (view.shown.Position - root.Position).Magnitude + view.tough / power * 4
+					if far < best then
+						goal, best = view.shown.Position, far
+					end
+				end
+			end
+		end
+		if goal then
+			face(goal)
+			local way = (goal - root.Position) * FLAT
+			wish = if way.Magnitude > 4 then way.Unit else Vector3.zero
+			if goal.Y > root.Position.Y + 8 and way.Magnitude < 40 and mover.mode == "Free" then
+				hop = true
+			end
+		else
+			wish = Vector3.zero
+		end
+		wary()
+	end
+end)
+
+-- Spends its money like anybody would.
+task.spawn(function()
+	while plan == "solo" or plan == "toddler" do
+		task.wait(2)
+		for _, upgrade in Upgrades.list do
+			local cost = Upgrades.cost(upgrade, Upgrades.level(me, upgrade))
+			if cost and (me:GetAttribute("Coins") :: number? or 0) >= cost then
+				Net.event("Buy"):FireServer(upgrade.key)
+				counts.bought += 1
+				break
+			end
 		end
 	end
 end)
 
 Net.event("LabPlace").OnClientEvent:Connect(function()
+	counts.flung = dangers.flung
+	local levels = {}
+	for _, upgrade in Upgrades.list do
+		levels[upgrade.key] = Upgrades.level(me, upgrade)
+	end
 	Net.event("LabReport"):FireServer({
-		name = me.Name, coins = me:GetAttribute("Coins"), level = me:GetAttribute("Level"), xp = me:GetAttribute("XP"), counts = counts, errors = errors, flight = flight, capped = mover.capped,
-		fps = counts.frames / (os.clock() - began),
+		name = me.Name, coins = me:GetAttribute("Coins"), level = me:GetAttribute("Level"), xp = me:GetAttribute("XP"), upgrades = levels, worn = me:GetAttribute("Worn"),
+		counts = counts, errors = errors, flight = flight, capped = mover.capped, fps = counts.frames / (os.clock() - began), ready = interact ~= nil,
 	})
 end)

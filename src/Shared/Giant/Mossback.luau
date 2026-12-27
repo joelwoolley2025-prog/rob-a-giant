@@ -39,8 +39,8 @@ local poses: { [string]: Pose } = {
 	Lean = {
 		root = CFrame.new(0, 4, -10) * deg(-12),
 		belly = deg(-6), chest = deg(-4), head = deg(16),
-		handL = CFrame.new(-54, 104, -96) * deg(0, 14),
-		handR = CFrame.new(88, 10, -52) * deg(0, -10),
+		handL = CFrame.new(-70, 40, -60) * deg(0, 14, 180),
+		handR = CFrame.new(88, 14, -52) * deg(0, -10, 180),
 		footL = CFrame.new(-34, 24, -72) * deg(0, 8),
 		footR = CFrame.new(34, 24, -72) * deg(0, -8),
 		elbowL = OUT_L, elbowR = OUT_R, kneeL = UP, kneeR = UP,
@@ -48,44 +48,165 @@ local poses: { [string]: Pose } = {
 	Crouch = {
 		root = CFrame.new(0, 58, -34) * deg(-20),
 		belly = deg(-4), chest = deg(-2), head = deg(22),
-		handL = CFrame.new(-62, 150, -112) * deg(0, 14),
-		handR = CFrame.new(92, 70, -70) * deg(-50, -10),
+		handL = CFrame.new(-74, 90, -92) * deg(-20, 14, 180),
+		handR = CFrame.new(74, 90, -92) * deg(-20, -14, 180),
 		footL = CFrame.new(-34, 24, -64) * deg(0, 8),
 		footR = CFrame.new(34, 24, -64) * deg(0, -8),
 		elbowL = OUT_L, elbowR = OUT_R, kneeL = FORWARD, kneeR = FORWARD,
 	},
-	-- Standing, looking at what is in its palm.
+	-- Up, hands out in front of him, ready to grab somebody
 	Stand = {
-		root = CFrame.new(0, 130, -52) * deg(0),
-		belly = deg(2), chest = deg(0), head = deg(-8, 18),
-		handL = CFrame.new(-44, 262, -138) * deg(0, 10),
-		handR = CFrame.new(82, 126, -58) * deg(-84),
+		root = CFrame.new(0, 128, -52) * deg(-2),
+		belly = deg(-2), chest = deg(-4), head = deg(-10),
+		handL = CFrame.new(-66, 176, -112) * deg(-12, 10, 180),
+		handR = CFrame.new(66, 176, -112) * deg(-12, -10, 180),
 		footL = CFrame.new(-28, 24, -58) * deg(0, 6),
 		footR = CFrame.new(28, 24, -58) * deg(0, -6),
-		elbowL = OUT_L, elbowR = Vector3.new(0.6, 0, 1), kneeL = FORWARD, kneeR = FORWARD,
+		elbowL = OUT_L, elbowR = OUT_R, kneeL = FORWARD, kneeR = FORWARD,
 	},
-	LookAround = {
-		root = CFrame.new(0, 130, -52) * deg(0, -8),
-		belly = deg(0, -6), chest = deg(2, -8), head = deg(-4, -34),
-		handL = CFrame.new(-70, 236, -122) * deg(0, 24),
-		handR = CFrame.new(84, 128, -46) * deg(-84),
-		footL = CFrame.new(-28, 24, -58) * deg(0, 6),
-		footR = CFrame.new(28, 24, -58) * deg(0, -6),
-		elbowL = OUT_L, elbowR = Vector3.new(0.6, 0, 1), kneeL = FORWARD, kneeR = FORWARD,
-	},
+	-- Everything below is written for his right hand or foot. GiantActs mirrors it for his left.
 	Stomp = {
-		root = CFrame.new(-6, 128, -50) * deg(4),
-		belly = deg(0), chest = deg(-4), head = deg(-14),
-		handL = CFrame.new(-84, 226, -110) * deg(0, 30),
-		handR = CFrame.new(98, 150, -70) * deg(-60),
+		root = CFrame.new(-8, 126, -48) * deg(5, 0, 4),
+		belly = deg(0), chest = deg(-4), head = deg(-16),
+		handL = CFrame.new(-104, 210, -70) * deg(0, 30, 180),
+		handR = CFrame.new(104, 226, -80) * deg(20, -20, 180),
 		footL = CFrame.new(-28, 24, -58) * deg(0, 6),
-		footR = CFrame.new(30, 62, -84) * deg(12, -6),
-		elbowL = OUT_L, elbowR = Vector3.new(0.6, 0, 1), kneeL = FORWARD, kneeR = FORWARD,
+		footR = CFrame.new(30, 72, -92) * deg(14, -6),
+		elbowL = OUT_L, elbowR = OUT_R, kneeL = FORWARD, kneeR = FORWARD,
+	},
+	SlamUp = {
+		root = CFrame.new(0, 120, -44) * deg(9, 12),
+		belly = deg(4), chest = deg(6, 10), head = deg(-26, -16),
+		handL = CFrame.new(-90, 150, -90) * deg(0, 20, 180),
+		handR = CFrame.new(62, 336, -40) * deg(70, 0, 180),
+		footL = CFrame.new(-28, 24, -58) * deg(0, 6),
+		footR = CFrame.new(28, 24, -58) * deg(0, -6),
+		elbowL = OUT_L, elbowR = OUT_R, kneeL = FORWARD, kneeR = FORWARD,
+	},
+	SlamDown = {
+		root = CFrame.new(0, 52, -6) * deg(-46, -8),
+		belly = deg(-12), chest = deg(-8), head = deg(40, 6),
+		handL = CFrame.new(-76, 40, -84) * deg(0, 20, 180),
+		handR = CFrame.new(24, 4.5, -170) * deg(0, 4, 180),
+		footL = CFrame.new(-28, 24, -58) * deg(0, 6),
+		footR = CFrame.new(28, 24, -58) * deg(0, -6),
+		elbowL = OUT_L, elbowR = OUT_R, kneeL = FORWARD, kneeR = FORWARD,
+	},
+	ThrowBack = {
+		root = CFrame.new(4, 124, -44) * deg(8, -18),
+		belly = deg(4, -8), chest = deg(6, -14), head = deg(-14, 34),
+		handL = CFrame.new(-60, 210, -130) * deg(0, 10, 180),
+		handR = CFrame.new(118, 268, 26) * deg(60, 0, 0),
+		footL = CFrame.new(-28, 24, -58) * deg(0, 6),
+		footR = CFrame.new(28, 24, -58) * deg(0, -6),
+		elbowL = OUT_L, elbowR = OUT_R, kneeL = FORWARD, kneeR = FORWARD,
+	},
+	ThrowOut = {
+		root = CFrame.new(-2, 116, -60) * deg(-14, 14),
+		belly = deg(-6, 6), chest = deg(-8, 12), head = deg(-4, -26),
+		handL = CFrame.new(-100, 170, -40) * deg(0, 30, 180),
+		handR = CFrame.new(26, 196, -186) * deg(-10, 0, 180),
+		footL = CFrame.new(-28, 24, -58) * deg(0, 6),
+		footR = CFrame.new(28, 24, -58) * deg(0, -6),
+		elbowL = OUT_L, elbowR = OUT_R, kneeL = FORWARD, kneeR = FORWARD,
+	},
+	Hug = {
+		root = CFrame.new(0, 112, -48) * deg(-10),
+		belly = deg(-6), chest = deg(-6), head = deg(-18),
+		handL = CFrame.new(-26, 200, -108) * deg(40, -50, 180),
+		handR = CFrame.new(26, 192, -108) * deg(40, 50, 180),
+		footL = CFrame.new(-28, 24, -58) * deg(0, 6),
+		footR = CFrame.new(28, 24, -58) * deg(0, -6),
+		elbowL = OUT_L, elbowR = OUT_R, kneeL = FORWARD, kneeR = FORWARD,
+	},
+	Coil = {
+		root = CFrame.new(0, 60, -34) * deg(-26),
+		belly = deg(-8), chest = deg(-6), head = deg(26),
+		handL = CFrame.new(-100, 84, -16) * deg(0, 0, 180),
+		handR = CFrame.new(100, 84, -16) * deg(0, 0, 180),
+		footL = CFrame.new(-28, 24, -58) * deg(0, 6),
+		footR = CFrame.new(28, 24, -58) * deg(0, -6),
+		elbowL = OUT_L, elbowR = OUT_R, kneeL = FORWARD, kneeR = FORWARD,
+	},
+	Tuck = {
+		root = CFrame.new(0, 118, -52) * deg(-8),
+		belly = deg(-4), chest = deg(-4), head = deg(-12),
+		handL = CFrame.new(-120, 270, -40) * deg(60, 0, 180),
+		handR = CFrame.new(120, 270, -40) * deg(60, 0, 180),
+		footL = CFrame.new(-34, 40, -58) * deg(-24, 8),
+		footR = CFrame.new(34, 40, -58) * deg(-24, -8),
+		elbowL = OUT_L, elbowR = OUT_R, kneeL = FORWARD, kneeR = FORWARD,
+	},
+	-- Hands on his knees, puffing
+	Winded = {
+		root = CFrame.new(0, 88, -36) * deg(-30),
+		belly = deg(-8), chest = deg(-8), head = deg(12),
+		handL = CFrame.new(-42, 100, -100) * deg(-30, 0, 180),
+		handR = CFrame.new(42, 100, -100) * deg(-30, 0, 180),
+		footL = CFrame.new(-28, 24, -58) * deg(0, 6),
+		footR = CFrame.new(28, 24, -58) * deg(0, -6),
+		elbowL = OUT_L, elbowR = OUT_R, kneeL = FORWARD, kneeR = FORWARD,
+	},
+	-- Swatting at whoever is bouncing on him: out to the side, then across his front, palm first
+	SwatHighBack = {
+		root = CFrame.new(4, 126, -46) * deg(2, -16),
+		belly = deg(0, -8), chest = deg(0, -12), head = deg(-10, 30),
+		handL = CFrame.new(-90, 190, -90) * deg(0, 20, 180),
+		handR = CFrame.new(156, 262, -20) * deg(0, -30, 90),
+		footL = CFrame.new(-28, 24, -58) * deg(0, 6),
+		footR = CFrame.new(28, 24, -58) * deg(0, -6),
+		elbowL = OUT_L, elbowR = OUT_R, kneeL = FORWARD, kneeR = FORWARD,
+	},
+	SwatHighIn = {
+		root = CFrame.new(-4, 126, -54) * deg(-4, 14),
+		belly = deg(-2, 8), chest = deg(-4, 14), head = deg(-8, -26),
+		handL = CFrame.new(-110, 170, -50) * deg(0, 20, 180),
+		handR = CFrame.new(-46, 256, -150) * deg(0, 40, 90),
+		footL = CFrame.new(-28, 24, -58) * deg(0, 6),
+		footR = CFrame.new(28, 24, -58) * deg(0, -6),
+		elbowL = OUT_L, elbowR = OUT_R, kneeL = FORWARD, kneeR = FORWARD,
+	},
+	SwatLowBack = {
+		root = CFrame.new(6, 112, -48) * deg(-10, -18),
+		belly = deg(-6, -8), chest = deg(-6, -10), head = deg(-18, 28),
+		handL = CFrame.new(-90, 170, -100) * deg(0, 20, 180),
+		handR = CFrame.new(140, 132, -40) * deg(0, -30, 90),
+		footL = CFrame.new(-28, 24, -58) * deg(0, 6),
+		footR = CFrame.new(28, 24, -58) * deg(0, -6),
+		elbowL = OUT_L, elbowR = OUT_R, kneeL = FORWARD, kneeR = FORWARD,
+	},
+	SwatLowIn = {
+		root = CFrame.new(-6, 104, -52) * deg(-16, 14),
+		belly = deg(-8, 8), chest = deg(-6, 12), head = deg(-14, -24),
+		handL = CFrame.new(-112, 150, -50) * deg(0, 20, 180),
+		handR = CFrame.new(-34, 128, -146) * deg(0, 40, 90),
+		footL = CFrame.new(-28, 24, -58) * deg(0, 6),
+		footR = CFrame.new(28, 24, -58) * deg(0, -6),
+		elbowL = OUT_L, elbowR = OUT_R, kneeL = FORWARD, kneeR = FORWARD,
+	},
+	Laugh = {
+		root = CFrame.new(0, 126, -46) * deg(8),
+		belly = deg(4), chest = deg(6), head = deg(18),
+		handL = CFrame.new(-52, 168, -86) * deg(0, -60, 180),
+		handR = CFrame.new(52, 168, -86) * deg(0, 60, 180),
+		footL = CFrame.new(-28, 24, -58) * deg(0, 6),
+		footR = CFrame.new(28, 24, -58) * deg(0, -6),
+		elbowL = OUT_L, elbowR = OUT_R, kneeL = FORWARD, kneeR = FORWARD,
+	},
+	Wobble = {
+		root = CFrame.new(10, 122, -42) * deg(6, 0, -9),
+		belly = deg(2, 0, -4), chest = deg(4, 0, -4), head = deg(10, 0, 12),
+		handL = CFrame.new(-126, 290, -50) * deg(50, 0, 180),
+		handR = CFrame.new(130, 240, -60) * deg(20, 0, 180),
+		footL = CFrame.new(-28, 34, -62) * deg(8, 6),
+		footR = CFrame.new(30, 24, -58) * deg(0, -6),
+		elbowL = OUT_L, elbowR = OUT_R, kneeL = FORWARD, kneeR = FORWARD,
 	},
 }
 
 -- The foot lands and everything above it stays put, so only the ground gets hit.
 poses.StompDown = table.clone(poses.Stomp)
+poses.StompDown.root = CFrame.new(4, 118, -54) * deg(-6, 0, -2)
 poses.StompDown.footR = poses.Stand.footR
 
 local rgb = Color3.fromRGB
@@ -152,10 +273,37 @@ for _, side in { "L", "R" } do
 	add("BootFoot" .. side, "Foot" .. side, "Boot", LEATHER, Vector3.new(38, 26, 66), CFrame.new(0, -10, -16), WOVEN)
 	add("BootSole" .. side, "Foot" .. side, "Boot", LEATHER_DARK, Vector3.new(42, 6, 70), CFrame.new(0, -21, -16), WOVEN)
 end
+
+-- Where it hurts, from the ground up. A chain goes toe, shin, knee, hip, buckle, belly, chest, nose.
+-- On his limbs, +Z is the way the joint bends: the front of a leg, the point of an elbow.
+local sores: { GiantTypes.Sore } = {}
+local function sore(key: string, name: string, bone: string, at: Vector3, out: Vector3, worth: number)
+	table.insert(sores, { key = key, name = name, bone = bone, at = at, out = out.Unit, worth = worth })
+end
+local FRONT, BACK = Vector3.new(0, 0, -1), Vector3.new(0, 0, 1)
+for _, side in { "L", "R" } do
+	local sign = if side == "L" then -1 else 1
+	sore("Toe" .. side, "toe", "Foot" .. side, Vector3.new(0, -8, -50), FRONT, 1)
+	sore("Heel" .. side, "heel", "Foot" .. side, Vector3.new(0, -8, 18), BACK, 1)
+	sore("Shin" .. side, "shin", "Shin" .. side, Vector3.new(0, -30, 18), BACK, 1.2)
+	sore("Knee" .. side, "knee", "Thigh" .. side, Vector3.new(0, -60, 20), BACK, 1.4)
+	sore("Hip" .. side, "hip", "Pelvis", Vector3.new(sign * 32, 8, -31), FRONT, 1.6)
+	sore("Bum" .. side, "bum", "Pelvis", Vector3.new(sign * 20, 10, 31), BACK, 2)
+	sore("Chest" .. side, "chest", "Chest", Vector3.new(sign * 32, 22, -32), FRONT, 2.4)
+	sore("Back" .. side, "back", "Chest", Vector3.new(sign * 26, 20, 32), BACK, 2.4)
+	sore("Elbow" .. side, "elbow", "ForeArm" .. side, Vector3.new(0, -4, 18), BACK, 2)
+	sore("Hand" .. side, "hand", "Hand" .. side, Vector3.new(0, -8, -20), Vector3.new(0, -1, 0), 2)
+	sore("Ear" .. side, "ear", "Head", Vector3.new(sign * 41, 30, 2), Vector3.new(sign, 0, 0), 3)
+end
+sore("Buckle", "belt buckle", "Belly", Vector3.new(0, 3, -41), FRONT, 1.8)
+sore("Button", "belly button", "Belly", Vector3.new(0, 34, -36), FRONT, 2)
+sore("Spine", "back", "Belly", Vector3.new(0, 26, 32), BACK, 2)
+sore("Nose", "NOSE", "Head", Vector3.new(0, 28, -48), FRONT, 6)
+sore("Crown", "crown", "Head", Vector3.new(0, 67, 0), Vector3.yAxis, 4)
+
 local def: GiantTypes.GiantDef = {
 	id = "Mossback",
 	displayName = "Old Mossback",
-	origin = CFrame.new(0, 0, 0),
 	skeleton = {
 		bellyAt = Vector3.new(0, 36, 0),
 		chestAt = Vector3.new(0, 44, 0),
@@ -169,33 +317,9 @@ local def: GiantTypes.GiantDef = {
 	},
 	poses = poses,
 	restPoses = { "Slump", "Curl" },
-	wake = {
-		{ at = 0, pose = "@rest" },
-		{ at = 3.2, pose = "Lean" },
-		{ at = 6.4, pose = "Crouch" },
-		{ at = 10, pose = "Stand" },
-		{ at = 14, pose = "LookAround" },
-		{ at = 17, pose = "Stomp" },
-		{ at = 17.6, pose = "StompDown" },
-		{ at = 21, pose = "LookAround" },
-		{ at = 24.4, pose = "Stomp" },
-		{ at = 25, pose = "StompDown" },
-		{ at = 29, pose = "LookAround" },
-		{ at = 32.4, pose = "Stomp" },
-		{ at = 33, pose = "StompDown" },
-		{ at = -12, pose = "Stand" },
-		{ at = -9, pose = "Crouch" },
-		{ at = -5.5, pose = "Lean" },
-		{ at = -1, pose = "@next" },
-	},
+	stance = Vector3.new(0, 0, 58),
+	sores = sores,
 	snorePeriod = 4.8,
-	stomps = { 17.6, 25, 33 },
-	shakes = { 13, 22, 29.8 },
-	wakers = {
-		{ key = "toe", name = "Tickle its toe", bone = "FootR", at = Vector3.new(3, -26, -16) },
-		{ key = "hair", name = "Pull its nose hair", bone = "Head", at = Vector3.new(9, 24, -42) },
-	},
-	spawnAt = { bone = "HandL", at = Vector3.new(-6, 2.5, -34) },
 	parts = parts,
 }
 

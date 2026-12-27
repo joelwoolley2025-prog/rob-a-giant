@@ -1,14 +1,14 @@
 --!strict
--- Tonight's heist: everyone on the server races for the most points before he settles again.
--- Points come from how rare a piece is, not how high up it was, so a new thief can beat an old hand.
+-- Tonight's heist: everyone on the server races for the most points before the night is over.
+-- Points come from bonks, and from how rare a piece is, not how rich. So a new thief can beat an old hand.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
-local Levels = require(ReplicatedStorage.Shared.Levels)
+local GiantBrain = require(script.Parent.GiantBrain)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PlayerState = require(script.Parent.PlayerState)
-local SleepService = require(script.Parent.SleepService)
+local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 
 local RaceService = {}
 
@@ -40,13 +40,13 @@ local function finish()
 	local podium = {}
 	for place, player in list do
 		local points = read(player, "Night")
-		local need = Levels.need(Levels.of(player))
+		local wage = Upgrades.wage(player)
 		-- The podium only pays when there was somebody to beat.
-		local prize = if #list > 1 then need * (Config.race.prizes[place] or 0) else 0
+		local prize = if #list > 1 then wage * (Config.race.prizes[place] or 0) else 0
 		local record = points > read(player, "BestNight")
 		if record then
 			if read(player, "BestNight") > 0 then
-				prize += need * Config.race.best
+				prize += wage * Config.race.best
 			end
 			player:SetAttribute("BestNight", points)
 		end
@@ -89,11 +89,7 @@ function RaceService.start()
 	for _, player in Players:GetPlayers() do
 		board(player)
 	end
-	SleepService.onPhase(function(phase)
-		if phase == "Asleep" and SleepService.sleptFor() < 1 then
-			finish()
-		end
-	end)
+	GiantBrain.onNight(finish)
 end
 
 return RaceService

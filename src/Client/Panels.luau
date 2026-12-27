@@ -1,5 +1,5 @@
 --!strict
--- The windows: Upgrades, Boosts, Zones, the Treasure Book and Settings. Every one opens only when its button is pressed.
+-- The windows: Upgrades, Boosts, Powers (the treasure book), Tonight, Dream Dash and Settings. Every one opens only when its button is pressed.
 
 local ContentProvider = game:GetService("ContentProvider")
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -20,6 +20,7 @@ local Look = require(ReplicatedStorage.Shared.Look)
 local LootDefs = require(ReplicatedStorage.Shared.Loot.LootDefs)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Options = require(script.Parent.Options)
+local Powers = require(ReplicatedStorage.Shared.Powers)
 local RaceView = require(script.Parent.RaceView)
 local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 
@@ -53,7 +54,7 @@ local function tallCard(window: Kit.Window, index: number, name: string, blurb: 
 	local flash = Kit.frame(root, { Name = "Flash", Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 1, ZIndex = 30 })
 	Kit.round(flash, 18)
 	Kit.icon(root, prop, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.fromOffset(108, 108), ZIndex = 22 })
-	Kit.fit(Kit.text(root, name, 21, WHITE, { Position = UDim2.fromOffset(6, 114), Size = UDim2.new(1, -12, 0, 26), ZIndex = 22 }), 21)
+	Kit.fit(Kit.text(root, name, 21, WHITE, { Name = "Title", Position = UDim2.fromOffset(6, 114), Size = UDim2.new(1, -12, 0, 26), ZIndex = 22 }), 21)
 	Kit.fit(Kit.text(root, blurb, 15, Look.CREAM, { Position = UDim2.fromOffset(7, 141), Size = UDim2.new(1, -14, 0, 42), TextWrapped = true, ZIndex = 22 }), 15)
 	local strip = Kit.frame(root, { Position = UDim2.fromOffset(8, 190), Size = UDim2.new(1, -16, 0, 58), BackgroundColor3 = rgb(24, 18, 44), BackgroundTransparency = 0.25, ZIndex = 22 })
 	Kit.round(strip, 12)
@@ -78,6 +79,8 @@ local function buildShop(): () -> ()
 		local level = Kit.text(card.strip, "", 17, WHITE, { Size = UDim2.new(1, 0, 0.5, 0), Position = UDim2.fromOffset(0, 2), ZIndex = 23 })
 		local effect = Kit.text(card.strip, "", 18, rgb(150, 246, 108), { Size = UDim2.new(1, 0, 0.5, 0), Position = UDim2.fromScale(0, 0.48), ZIndex = 23 })
 		local was = Upgrades.level(me, upgrade)
+		-- The bonker's picture is whichever one you would be swinging next.
+		local title = card.root:FindFirstChild("Title") :: TextLabel
 		local buy = Kit.button(card.root, "", 25, Look.GREEN, { Name = "Buy", Position = UDim2.new(0, 9, 1, -66), Size = UDim2.new(1, -18, 0, 54), ZIndex = 23 }, function()
 			local cost = Upgrades.cost(upgrade, Upgrades.level(me, upgrade))
 			if not cost then
@@ -95,6 +98,9 @@ local function buildShop(): () -> ()
 			local cost = Upgrades.cost(upgrade, at)
 			local current = string.format(upgrade.unit, Upgrades.effect(upgrade, at))
 			level.Text = if cost then string.format("Level %d  >  %d", at, at + 1) else "MAX LEVEL"
+			if upgrade.key == "Power" then
+				title.Text = Upgrades.weapon(at).name
+			end
 			effect.Text = if cost then string.format(upgrade.unit, Upgrades.effect(upgrade, at + 1)) else current
 			buy.label.Text = if cost then Look.short(cost) else "MAX"
 			buy.label.Position = if cost then UDim2.fromOffset(12, 0) else UDim2.new()
@@ -119,7 +125,7 @@ local store: Kit.Window
 local askPrices: () -> ()
 local function buildStore(): () -> ()
 	store = Kit.window(Hud.gui, "Boosts", Vector2.new(782, 462), rgb(255, 146, 44), rgb(255, 70, 120))
-	Kit.text(store.body, "Every new part of the giant you open gives you a free boost too!", 18, Look.CREAM, { Position = UDim2.fromOffset(0, 338), Size = UDim2.new(1, 0, 0, 26), ZIndex = 21 })
+	Kit.text(store.body, "You get every one of these free at certain levels too!", 18, Look.CREAM, { Position = UDim2.fromOffset(0, 338), Size = UDim2.new(1, 0, 0, 26), ZIndex = 21 })
 	local refreshers: { () -> () } = {}
 	local askers: { () -> () } = {}
 	for index, boost in Boosts.list do
@@ -190,113 +196,78 @@ local function buildStore(): () -> ()
 	end
 end
 
--- Zones ---------------------------------------------------------------------------------------------------------------------
--- The whole road from the hands to the Crown Jewel on one page: what is open, what is next, and what each part still hides.
-local map: Kit.Window
-local function buildMap(): () -> ()
-	map = Kit.window(Hud.gui, "The Climb", Vector2.new(782, 476), rgb(54, 196, 255), rgb(74, 98, 255))
-	local refreshers: { () -> () } = {}
-	local function stop(index: number, name: string, prop: string, color: Color3, level: number, detail: (boolean) -> (string, Color3))
-		local column, row = (index - 1) % 4, (index - 1) // 4
-		local card = Kit.frame(map.body, { Name = name, Position = UDim2.fromOffset(column * 189, row * 192), Size = UDim2.fromOffset(182, 184), BackgroundColor3 = WHITE, ZIndex = 21 })
-		Kit.round(card, 16)
-		local edge = Kit.outline(card, 4)
-		local paint = Kit.gradient(card, color, color:Lerp(NIGHT, 0.6))
-		Kit.sheen(card, 16)
-		local bright = Kit.icon(card, prop, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 4), Size = UDim2.fromOffset(94, 94), ZIndex = 22 })
-		local dark = Kit.icon(card, prop, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 4), Size = UDim2.fromOffset(94, 94), ZIndex = 22 }, true)
-		local lock = Kit.icon(card, "Padlock", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 22), Size = UDim2.fromOffset(62, 62), ZIndex = 23 })
-		Kit.fit(Kit.text(card, name, 23, WHITE, { Position = UDim2.fromOffset(6, 96), Size = UDim2.new(1, -12, 0, 28), ZIndex = 23 }), 23)
-		local status = Kit.text(card, "", 20, WHITE, { Position = UDim2.fromOffset(4, 124), Size = UDim2.new(1, -8, 0, 24), ZIndex = 23 })
-		local small = Kit.fit(Kit.text(card, "", 16, Look.CREAM, { Position = UDim2.fromOffset(6, 150), Size = UDim2.new(1, -12, 0, 24), ZIndex = 23 }), 16)
-		table.insert(refreshers, function()
-			local mine = Levels.of(me)
-			local open = mine >= level
-			local coming = Levels.goal(mine) == level
-			bright.Visible, dark.Visible, lock.Visible = open, not open, not open
-			paint.Color = if open then ColorSequence.new(color:Lerp(WHITE, 0.1), color:Lerp(NIGHT, 0.55)) else ColorSequence.new(color:Lerp(rgb(70, 62, 108), 0.75), rgb(40, 32, 68))
-			edge.Color = if coming then Look.GOLD else Look.INK
-			status.Text = if open then "OPEN" elseif coming then "NEXT: LEVEL " .. level else "LEVEL " .. level
-			status.TextColor3 = if open then rgb(150, 246, 108) elseif coming then Look.GOLD else Look.CORAL
-			small.Text, small.TextColor3 = detail(open)
-		end)
-	end
-	for index, zone in Levels.zones do
-		local kinds = {}
-		for _, kind in LootDefs.inZone(zone.key) do
-			if kind ~= "Jewel" then
-				table.insert(kinds, kind)
-			end
-		end
-		stop(index, zone.name, zone.prop, zone.color, zone.level, function(open)
-			local found = 0
-			for _, kind in kinds do
-				found += if timesFound(kind) > 0 then 1 else 0
-			end
-			if not open then
-				return #kinds .. " treasures to find", Look.CREAM
-			end
-			return string.format("Found %d of %d", found, #kinds), if found == #kinds then Look.GOLD else Look.CREAM
-		end)
-	end
-	stop(#Levels.zones + 1, "The Crown Jewel", "Jewel", rgb(255, 98, 176), Levels.JEWEL, function(open)
-		local times = timesFound("Jewel")
-		if times > 0 then
-			return string.format("Stolen %d times: +%d%% coins", times, times * Config.pay.jewelBonus * 100), Look.GOLD
-		end
-		return if open then "Steal it while he's awake!" else "The greatest prize", Look.CREAM
-	end)
-	return function()
-		for _, refresh in refreshers do
-			refresh()
-		end
-	end
-end
-
--- Treasure book ------------------------------------------------------------------------------------------------------------
+-- Powers -------------------------------------------------------------------------------------------------------------------------
+-- Every treasure there is. The ones you have banked can be worn, for their power. What you are wearing sits along the top.
 local book: Kit.Window
 local function buildBook(): () -> ()
-	book = Kit.window(Hud.gui, "Treasure Book", Vector2.new(782, 480), rgb(255, 168, 52), rgb(255, 98, 92))
+	book = Kit.window(Hud.gui, "Powers", Vector2.new(782, 500), rgb(255, 168, 52), rgb(255, 98, 92))
 	local count = Kit.text(book.root, "", 24, Look.CREAM, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -78, 0, 16), Size = UDim2.fromOffset(200, 32), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 24 })
+
+	type Slot = { root: Frame, line: UIStroke, words: TextLabel, icon: ViewportFrame?, kind: string }
+	local slots: { Slot } = {}
+	for index = 1, Levels.SLOTS do
+		local root = Kit.frame(book.body, { Name = "Slot" .. index, Position = UDim2.fromOffset((index - 1) * 151.5, 0), Size = UDim2.fromOffset(143, 78), BackgroundColor3 = NIGHT, ZIndex = 22 })
+		Kit.round(root, 14)
+		local line = Kit.outline(root, 3.5)
+		slots[index] = {
+			root = root, line = line, icon = nil, kind = "?",
+			words = Kit.text(root, "", 15, WHITE, { Position = UDim2.fromOffset(66, 4), Size = UDim2.new(1, -72, 1, -8), TextWrapped = true, ZIndex = 24 }),
+		}
+	end
+
 	local pages = Instance.new("ScrollingFrame")
 	pages.Name, pages.BackgroundTransparency, pages.BorderSizePixel = "Pages", 1, 0
-	pages.Size, pages.ZIndex = UDim2.fromScale(1, 1), 21
+	pages.Position, pages.Size, pages.ZIndex = UDim2.fromOffset(0, 88), UDim2.new(1, 0, 1, -88), 21
 	pages.ScrollBarThickness, pages.ScrollBarImageColor3 = 10, Look.GOLD
 	pages.ScrollingDirection = Enum.ScrollingDirection.Y
 	pages.Parent = book.body
 
-	type Entry = { card: Frame, paint: UIGradient, name: TextLabel, detail: TextLabel, shown: string, icon: ViewportFrame? }
+	type Entry = { card: Frame, edge: UIStroke, paint: UIGradient, name: TextLabel, power: TextLabel, stars: TextLabel, on: Frame, shown: string, icon: ViewportFrame? }
 	local cards: { [string]: Entry } = {}
 	local heads: { () -> () } = {}
-	local down = 4
+	local down = 6
 	for _, zone in Levels.zones do
 		local kinds = LootDefs.inZone(zone.key)
-		local head = Kit.text(pages, string.upper(zone.name), 25, zone.color, { Position = UDim2.fromOffset(6, down), Size = UDim2.fromOffset(300, 30), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 22 })
+		Kit.text(pages, string.upper(zone.name), 25, zone.color, { Position = UDim2.fromOffset(6, down), Size = UDim2.fromOffset(300, 30), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 22 })
 		local note = Kit.text(pages, "", 18, Look.CREAM, { Position = UDim2.fromOffset(236, down + 2), Size = UDim2.fromOffset(490, 28), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 22 })
 		down += 36
 		for index, kind in kinds do
-			local card = Kit.frame(pages, { Name = kind, Position = UDim2.fromOffset(6 + (index - 1) % 6 * 121, down + (index - 1) // 6 * 166), Size = UDim2.fromOffset(113, 158), BackgroundColor3 = WHITE, ZIndex = 21 })
+			local card = Kit.frame(pages, { Name = kind, Position = UDim2.fromOffset(6 + (index - 1) % 6 * 121, down + (index - 1) // 6 * 176), Size = UDim2.fromOffset(113, 168), BackgroundColor3 = WHITE, ZIndex = 21 })
 			Kit.round(card, 14)
-			Kit.outline(card, 3.5)
+			local edge = Kit.outline(card, 3.5)
 			Kit.sheen(card, 14)
+			local on = Kit.frame(card, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -6), Size = UDim2.fromOffset(74, 22), BackgroundColor3 = Look.GREEN, Visible = false, ZIndex = 25 })
+			Kit.round(on, 1)
+			Kit.outline(on, 3)
+			Kit.text(on, "WEARING", 14, WHITE, { ZIndex = 26 })
+			local tap = Instance.new("TextButton")
+			tap.Name, tap.Text, tap.BackgroundTransparency, tap.Size, tap.ZIndex = "Tap", "", 1, UDim2.fromScale(1, 1), 27
+			tap.Parent = card
+			tap.Activated:Connect(function()
+				if timesFound(kind) > 0 then
+					Fx.play("click", if table.find(Powers.worn(me), kind) then 0.8 else 1.2, 0.9)
+					Net.event("Wear"):FireServer(kind)
+				else
+					Fx.play("tick", 0.5, 0.8)
+					Hud.popup("Steal one from " .. (if zone.key == "Crown" then "his crown" else "his " .. string.lower(zone.name)) .. " first", Hud.CORAL, 30)
+				end
+			end)
 			cards[kind] = {
-				card = card, paint = Kit.gradient(card, rgb(90, 84, 122), rgb(48, 42, 78)), shown = "", icon = nil,
-				name = Kit.fit(Kit.text(card, "", 17, WHITE, { Position = UDim2.fromOffset(5, 92), Size = UDim2.new(1, -10, 0, 24), ZIndex = 23 }), 17),
-				detail = Kit.text(card, "", 16, Look.GOLD, { Position = UDim2.fromOffset(3, 116), Size = UDim2.new(1, -6, 0, 36), ZIndex = 23 }),
+				card = card, edge = edge, on = on, paint = Kit.gradient(card, rgb(90, 84, 122), rgb(48, 42, 78)), shown = "", icon = nil,
+				name = Kit.fit(Kit.text(card, "", 16, WHITE, { Position = UDim2.fromOffset(5, 84), Size = UDim2.new(1, -10, 0, 22), ZIndex = 23 }), 16),
+				power = Kit.text(card, "", 14, WHITE, { Position = UDim2.fromOffset(5, 104), Size = UDim2.new(1, -10, 0, 36), TextWrapped = true, ZIndex = 23 }),
+				stars = Kit.text(card, "", 14, Look.GOLD, { Position = UDim2.fromOffset(3, 141), Size = UDim2.new(1, -6, 0, 20), ZIndex = 23 }),
 			}
 		end
-		down += 176 + (#kinds - 1) // 6 * 166
+		down += 188 + (#kinds - 1) // 6 * 176
 		table.insert(heads, function()
 			local found = 0
 			for _, kind in kinds do
 				found += if timesFound(kind) > 0 then 1 else 0
 			end
-			local open = Levels.open(me, zone.key)
-			head.TextColor3 = if open then zone.color else Look.GREY
-			note.Text = if not open then "Opens at level " .. zone.level
-				elseif found == #kinds then string.format("Set complete! +%d%% coins forever", Config.pay.setBonus * 100)
+			note.Text = if found == #kinds then string.format("Set complete! +%d%% coins forever", Config.pay.setBonus * 100)
 				else string.format("%d of %d. Find them all for +%d%% coins forever", found, #kinds, Config.pay.setBonus * 100)
-			note.TextColor3 = if found == #kinds then Look.GOLD elseif open then Look.CREAM else Look.CORAL
+			note.TextColor3 = if found == #kinds then Look.GOLD else Look.CREAM
 		end)
 	end
 	pages.CanvasSize = UDim2.fromOffset(0, down)
@@ -304,34 +275,66 @@ local function buildBook(): () -> ()
 		for _, head in heads do
 			head()
 		end
+		local worn = Powers.worn(me)
+		local open = Levels.slots(Levels.of(me))
+		for index, slot in slots do
+			local kind = worn[index] or (if index <= open then "" else "-")
+			if slot.kind ~= kind then
+				slot.kind = kind
+				if slot.icon then
+					slot.icon:Destroy()
+					slot.icon = nil
+				end
+				if #kind > 1 then
+					slot.icon = Kit.icon(slot.root, kind, { Position = UDim2.fromOffset(4, 8), Size = UDim2.fromOffset(62, 62), ZIndex = 23 })
+				elseif kind == "-" then
+					slot.icon = Kit.icon(slot.root, "Padlock", { Position = UDim2.fromOffset(10, 14), Size = UDim2.fromOffset(48, 48), ZIndex = 23 })
+				end
+			end
+			slot.line.Color = if #kind > 1 then Powers.of(kind).color else Look.INK
+			slot.words.Text = if #kind > 1 then Powers.words(kind, Powers.stars(timesFound(kind))) elseif kind == "" then "Pick a treasure to wear" else ""
+			slot.words.TextColor3 = if #kind > 1 then WHITE else rgb(186, 176, 222)
+			if kind == "-" then
+				for _, reward in Levels.rewards do
+					if reward.slots == index then
+						slot.words.Text = "Level " .. reward.level
+					end
+				end
+			end
+		end
 		local found = 0
 		for kind, entry in cards do
 			local def = LootDefs.all[kind]
 			local rarity = Look.RARITY[def.rarity]
 			local times = timesFound(kind)
-			if times > 0 then
-				found += 1
-			end
+			found += if times > 0 then 1 else 0
 			local state = if times > 0 then "found" else "hidden"
 			if entry.shown ~= state then
 				entry.shown = state
 				if entry.icon then
 					entry.icon:Destroy()
 				end
-				entry.icon = Kit.icon(entry.card, kind, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2), Size = UDim2.fromOffset(92, 92), ZIndex = 22 }, times == 0)
+				entry.icon = Kit.icon(entry.card, kind, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2), Size = UDim2.fromOffset(84, 84), ZIndex = 22 }, times == 0)
 				entry.paint.Color = if times > 0 then ColorSequence.new(rarity.color, rarity.dark) else ColorSequence.new(rgb(92, 82, 138), rgb(46, 38, 84))
 				entry.name.Text = if times > 0 then def.name else "???"
 				entry.name.TextColor3 = if times > 0 then WHITE else rgb(186, 176, 222)
-				entry.detail.TextColor3 = if times > 0 then Look.GOLD else rarity.color
 			end
-			entry.detail.Text = if times > 0 then Look.short(def.value) .. "\nx" .. times else def.rarity
+			local stars = Powers.stars(times)
+			local more = Powers.nextStar(times)
+			entry.power.Text = Powers.words(kind, math.max(1, stars))
+			entry.power.TextColor3 = if times > 0 then WHITE else rgb(168, 158, 206)
+			entry.stars.Text = if times == 0 then def.rarity elseif more then string.rep("\u{2605}", stars) .. "  " .. more .. " more" else string.rep("\u{2605}", stars)
+			entry.stars.TextColor3 = if times > 0 then Look.GOLD else rarity.color
+			local wearing = table.find(worn, kind) ~= nil
+			entry.on.Visible = wearing
+			entry.edge.Color = if wearing then Look.GREEN else Look.INK
 		end
 		count.Text = string.format("%d / %d", found, #LootDefs.book)
 	end
 end
 
 -- Tonight -----------------------------------------------------------------------------------------------------------------------
--- What he is dreaming about, three jobs to do, and who is winning.
+-- Tonight's twist, three jobs to do, and who is winning.
 local tonight: Kit.Window
 local function buildTonight(): () -> ()
 	tonight = Kit.window(Hud.gui, "Tonight", Vector2.new(782, 440), rgb(255, 120, 190), rgb(150, 92, 255))
@@ -392,13 +395,13 @@ local function buildTonight(): () -> ()
 			row.fill.Size = UDim2.fromScale(done / goal, 1)
 			row.fill.Visible = done > 0
 			row.count.Text = string.format("%d / %d", done, goal)
-			row.reward.Text = if finished then "DONE!" else string.format("%s coins\n%s XP", Look.short(need * Config.jobs.coins), Look.short(need * Config.jobs.xp))
+			row.reward.Text = if finished then "DONE!" else string.format("%s coins\n%s XP", Look.short(Upgrades.wage(me) * Config.jobs.coins), Look.short(need * Config.jobs.xp))
 			row.reward.TextColor3 = if finished then rgb(150, 246, 108) else Look.GOLD
 		end
 		local list = RaceView.standings()
 		for index, label in places do
 			local each = list[index]
-			label.Text = if each then string.format("%d.  %s   %d", index, each.player.DisplayName, each.points) elseif index == 1 then "Nobody has banked yet" else ""
+			label.Text = if each then string.format("%d.  %s   %d", index, each.player.DisplayName, each.points) elseif index == 1 then "Nobody has scored yet" else ""
 			label.TextColor3 = if each and each.player == me then Look.GOLD else WHITE
 		end
 	end
@@ -507,11 +510,11 @@ function Panels.openDashes()
 end
 
 function Panels.anyOpen(): boolean
-	return shop.isOpen() or store.isOpen() or map.isOpen() or book.isOpen() or settings.isOpen() or tonight.isOpen() or dashes.isOpen()
+	return shop.isOpen() or store.isOpen() or book.isOpen() or settings.isOpen() or tonight.isOpen() or dashes.isOpen()
 end
 
 function Panels.start()
-	local paintShop, paintStore, paintMap, paintBook = buildShop(), buildStore(), buildMap(), buildBook()
+	local paintShop, paintStore, paintBook = buildShop(), buildStore(), buildBook()
 	local paintTonight = buildTonight()
 	paintDashes = buildDashes()
 	buildSettings()
@@ -522,9 +525,8 @@ function Panels.start()
 			refresh()
 		end
 	end
-	local shopButton = Hud.menu("Upgrade", "Signet", nil, Look.PURPLE, toggle(function() return shop end))
-	local mapButton = Hud.menu("Zones", "Padlock", nil, rgb(54, 196, 255), toggle(function() return map end))
-	local bookButton = Hud.menu("Book", "Gem", nil, Look.ORANGE, toggle(function() return book end))
+	local shopButton = Hud.menu("Upgrade", "Drumstick", nil, Look.PURPLE, toggle(function() return shop end))
+	local bookButton = Hud.menu("Powers", "Gem", nil, Look.ORANGE, toggle(function() return book end))
 	Hud.menu("Tonight", "Candle", nil, rgb(186, 110, 255), function()
 		paintTonight()
 		tonight.open(not tonight.isOpen())
@@ -536,14 +538,11 @@ function Panels.start()
 	end)
 	Hud.menu("Settings", nil, "\u{2699}", Look.BLUE, toggle(function() return settings end))
 
-	local knownFinds, knownZones: Levels.Zone? = 0, nil
+	local knownFinds = 0
 	local queued, settled = false, false
 	refresh = function()
 		queued = false
 		paintShop()
-		if map.isOpen() then
-			paintMap()
-		end
 		if book.isOpen() then
 			paintBook()
 		end
@@ -557,19 +556,15 @@ function Panels.start()
 		for _, kind in LootDefs.book do
 			finds += if timesFound(kind) > 0 then 1 else 0
 		end
-		local best = Levels.best(Levels.of(me))
 		if me:GetAttribute("Loaded") and not settled then
 			settled = true
-			knownFinds, knownZones = finds, best -- what you already had isn't news
+			knownFinds = finds -- what you already had isn't news
 		end
 		if book.isOpen() then
 			knownFinds = finds
 		end
-		if map.isOpen() then
-			knownZones = best
-		end
-		bookButton.dot.Visible = finds > knownFinds
-		mapButton.dot.Visible = settled and best ~= knownZones
+		-- Something new to look at, or an empty slot with something to put in it
+		bookButton.dot.Visible = finds > knownFinds or #Powers.worn(me) < math.min(finds, Levels.slots(Levels.of(me)))
 	end
 	me.AttributeChanged:Connect(function(name)
 		if name ~= "LabMode" and not queued then
@@ -591,7 +586,7 @@ function Panels.start()
 	end)
 	-- Fetch the pictures now, so nothing has gaps the first time it is opened. The big book waits until the game has settled.
 	task.spawn(function()
-		ContentProvider:PreloadAsync({ shop.root, store.root, map.root, dashes.root })
+		ContentProvider:PreloadAsync({ shop.root, store.root, dashes.root })
 		task.wait(8)
 		paintBook()
 		ContentProvider:PreloadAsync({ book.root })

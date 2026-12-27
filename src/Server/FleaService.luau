@@ -1,5 +1,5 @@
 --!strict
--- The giant's fleas. Prying something good loose wakes the ones living under it, and they chase whoever carries it.
+-- The giant's fleas. Cracking something good loose wakes the ones living under it, and they chase whoever took it.
 -- The server decides when they wake, who they are after and when they give up. Every screen hops them along for itself,
 -- and the player being chased is the one who says "ouch", so nobody is ever bitten by a flea they couldn't see coming.
 
@@ -13,7 +13,7 @@ local LootDefs = require(Shared.Loot.LootDefs)
 local Look = require(Shared.Look)
 local Variants = require(Shared.Loot.Variants)
 
-type Swarm = { node: Configuration, ends: number }
+type Swarm = { node: Configuration, ends: number, thief: Player }
 
 local MOST = 6
 
@@ -27,7 +27,15 @@ local swarms: { [string]: Swarm } = {} -- by loot id
 -- How many live under a piece: none under ordinary things, more under the good stuff.
 local function living(def: LootDefs.LootDef, variant: string?): number
 	local special = Variants.get(variant)
-	return math.clamp(Look.RARITY[def.rarity].order - 1 + (if special then special.fleas else 0) + Dreams.now().fleas, 0, MOST)
+	return math.clamp(Look.RARITY[def.rarity].order - 2 + (if special then special.fleas else 0) + Dreams.now().fleas, 0, MOST)
+end
+
+local function calm(id: string)
+	local swarm = swarms[id]
+	if swarm then
+		swarms[id] = nil
+		swarm.node:Destroy()
+	end
 end
 
 function FleaService.wake(id: string, def: LootDefs.LootDef, variant: string?, at: Vector3, thief: Player)
@@ -36,7 +44,12 @@ function FleaService.wake(id: string, def: LootDefs.LootDef, variant: string?, a
 	if zone.flea <= 0 or count <= 0 or Boosts.on(thief, "Spray") then
 		return
 	end
-	FleaService.calm(id)
+	for _, swarm in swarms do
+		if swarm.thief == thief then
+			return -- one lot at a time is plenty
+		end
+	end
+	calm(id)
 	local node = Instance.new("Configuration")
 	node.Name = id
 	node:SetAttribute("Count", count)
@@ -44,31 +57,38 @@ function FleaService.wake(id: string, def: LootDefs.LootDef, variant: string?, a
 	node:SetAttribute("Born", workspace:GetServerTimeNow())
 	node:SetAttribute("Speed", zone.flea * Config.flea.pace)
 	node:SetAttribute("Target", thief.UserId)
-	swarms[id] = { node = node, ends = os.clock() + Config.flea.wakes + Config.flea.lasts }
+	swarms[id] = { node = node, ends = os.clock() + Config.flea.wakes + Config.flea.lasts, thief = thief }
 	node.Parent = folder
 end
 
--- They follow the loot, not the player. With nobody carrying it, they mill about and wait.
-function FleaService.follow(id: string, thief: Player?)
+-- Squashed one. True if there was one to squash.
+function FleaService.bonked(id: string): boolean
 	local swarm = swarms[id]
-	if swarm then
-		swarm.node:SetAttribute("Target", if thief and not Boosts.on(thief, "Spray") then thief.UserId else 0)
+	if not swarm then
+		return false
 	end
+	local left = (swarm.node:GetAttribute("Count") :: number) - 1
+	swarm.node:SetAttribute("Count", left)
+	if left <= 0 then
+		calm(id)
+	end
+	return true
 end
 
-function FleaService.calm(id: string)
-	local swarm = swarms[id]
-	if swarm then
-		swarms[id] = nil
-		swarm.node:Destroy()
+-- Safe at camp, or already bitten: they lose interest.
+function FleaService.leave(thief: Player)
+	for id, swarm in swarms do
+		if swarm.thief == thief then
+			calm(id)
+		end
 	end
 end
 
 function FleaService.tick()
 	local now = os.clock()
 	for id, swarm in swarms do
-		if now > swarm.ends then
-			FleaService.calm(id)
+		if now > swarm.ends or not swarm.thief.Parent then
+			calm(id)
 		end
 	end
 end

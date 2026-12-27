@@ -1,6 +1,6 @@
 --!strict
--- Short boosts that make stealing easier for a while. Sold for a few Robux, and handed out free when a new part of the
--- giant opens, so everybody gets to use every one of them.
+-- Short boosts that make stealing easier for a while. Sold for a few Robux, and handed out free at certain levels, so
+-- everybody gets to use every one of them.
 -- Time only runs while you are playing: what is left is saved with you.
 
 export type Boost = {
@@ -17,14 +17,14 @@ export type Boost = {
 local rgb = Color3.fromRGB
 
 local list: { Boost } = {
-	{ key = "Muscle", name = "Giant Muscles", blurb = "+3 strength. Heavy loot feels light.", minutes = 10, product = 0, color = rgb(255, 112, 86), prop = "Signet" },
-	{ key = "Nimble", name = "Nimble Fingers", blurb = "The pry timing window is twice as wide.", minutes = 10, product = 0, color = rgb(74, 190, 255), prop = "Thimble" },
-	{ key = "Slippers", name = "Fluffy Slippers", blurb = "You make 75% less noise.", minutes = 10, product = 0, color = rgb(255, 128, 196), prop = "Sock" },
+	{ key = "Muscle", name = "Giant Muscles", blurb = "Your bonks are twice as strong.", minutes = 10, product = 0, color = rgb(255, 112, 86), prop = "Signet" },
+	{ key = "Nimble", name = "Nimble Fingers", blurb = "PERFECT bonks are twice as easy to time.", minutes = 10, product = 0, color = rgb(74, 190, 255), prop = "Thimble" },
+	{ key = "Slippers", name = "Fluffy Slippers", blurb = "Shrug off one hit every 12 seconds.", minutes = 10, product = 0, color = rgb(255, 128, 196), prop = "Sock" },
 	{ key = "Spray", name = "Flea Spray", blurb = "Fleas leave you alone.", minutes = 10, product = 0, color = rgb(118, 220, 92), prop = "Canteen" },
 	{ key = "Kit", name = "Master Thief Kit", blurb = "All four boosts at once.", minutes = 15, product = 0, color = rgb(255, 186, 48), prop = "Jewel", gives = { "Muscle", "Nimble", "Slippers", "Spray" } },
 }
 
-local Boosts = { list = list, STRENGTH = 3, EASE = 2, HUSH = 0.25, GIFT_MINUTES = 4 }
+local Boosts = { list = list, POWER = 2, EASE = 2, SHRUG = 12, GIFT_MINUTES = 4 }
 
 local byKey: { [string]: Boost } = {}
 for _, boost in list do
@@ -54,7 +54,7 @@ function Boosts.on(player: Player, key: string): boolean
 	return Boosts.left(player, key) > 0
 end
 
--- How many times wider than usual this player's pry timing is.
+-- How many times wider than usual this player's timing is.
 function Boosts.ease(player: Player): number
 	return if Boosts.on(player, "Nimble") then Boosts.EASE else 1
 end

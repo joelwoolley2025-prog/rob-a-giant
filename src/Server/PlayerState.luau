@@ -8,12 +8,12 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage.Shared
 local Boosts = require(Shared.Boosts)
 local Config = require(Shared.Config)
+local GiantBrain = require(script.Parent.GiantBrain)
 local Levels = require(Shared.Levels)
 local LootDefs = require(Shared.Loot.LootDefs)
 local Net = require(Shared.Net)
-local RiderRelay = require(script.Parent.RiderRelay)
+local Powers = require(Shared.Powers)
 local SaveService = require(script.Parent.SaveService)
-local SleepService = require(script.Parent.SleepService)
 local Upgrades = require(Shared.Upgrades)
 
 local PlayerState = {}
@@ -75,6 +75,7 @@ local function apply(player: Player, data: SaveService.Data)
 	player:SetAttribute("DashTier", math.max(1, data.dash))
 	player:SetAttribute("BestNight", data.bestNight)
 	player:SetAttribute("Wins", data.wins)
+	player:SetAttribute("Worn", data.worn)
 	best[player] = table.clone(data.best)
 	setBonus(player)
 	setIncome(player)
@@ -96,6 +97,7 @@ local function collect(player: Player, profile: SaveService.Profile)
 		data.boosts[boost.key] = math.floor(Boosts.left(player, boost.key))
 	end
 	data.best = best[player] or data.best
+	data.worn = player:GetAttribute("Worn") :: string? or ""
 	data.dash, data.bestNight, data.wins = math.max(1, read(player, "DashTier")), read(player, "BestNight"), read(player, "Wins")
 end
 
@@ -159,20 +161,14 @@ function PlayerState.addXp(player: Player, amount: number)
 	while level < Levels.MAX and xp >= Levels.need(level) do
 		xp -= Levels.need(level)
 		level += 1
-		local coins = math.round(Levels.need(level - 1) * Config.pay.levelCoins)
+		local coins = math.round(Upgrades.wage(player) * Config.pay.levelCoins)
 		PlayerState.pay(player, coins)
-		local opened: string?, gift: string? = nil, nil
-		for _, zone in Levels.zones do
-			if zone.level == level then
-				opened = zone.key
-				local boost = Boosts.get(zone.gift)
-				if boost then
-					gift = boost.key
-					PlayerState.boost(player, boost, Boosts.GIFT_MINUTES)
-				end
-			end
+		local reward = Levels.rewardAt(level)
+		local boost = Boosts.get(reward and reward.gift)
+		if boost then
+			PlayerState.boost(player, boost, Boosts.GIFT_MINUTES)
 		end
-		Net.event("Effect"):FireClient(player, "level", { level = level, coins = coins, zone = opened, gift = gift })
+		Net.event("Effect"):FireClient(player, "level", { level = level, coins = coins, gift = boost and boost.key, slots = reward and reward.slots })
 	end
 	player:SetAttribute("Level", level)
 	player:SetAttribute("XP", xp)
@@ -214,16 +210,25 @@ function PlayerState.buy(player: Player, key: any): Upgrades.Upgrade?
 	return upgrade
 end
 
--- Where the player is, using their place on the giant when they are on it.
-function PlayerState.position(player: Player): Vector3?
-	local place = RiderRelay.placeOf(player)
-	if place then
-		return SleepService.bones()[place.bone] * place.position
+-- Puts a treasure's power on, or takes it off. With every slot full, the oldest one makes room.
+function PlayerState.wear(player: Player, kind: any)
+	if type(kind) ~= "string" or not LootDefs.all[kind] or kind == "Change" or Powers.found(player, kind) < 1 then
+		return
 	end
-	local character = player.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	return root and root.Position
+	local worn = Powers.worn(player)
+	local at = table.find(worn, kind)
+	if at then
+		table.remove(worn, at)
+	else
+		table.insert(worn, kind)
+		while #worn > Levels.slots(Levels.of(player)) do
+			table.remove(worn, 1)
+		end
+	end
+	player:SetAttribute("Worn", table.concat(worn, ","))
 end
+
+PlayerState.position = GiantBrain.position
 
 -- True if this player's save is in and enough time has passed since they last did `what`. Every remote goes through here.
 function PlayerState.allow(player: Player, what: string, gap: number): boolean

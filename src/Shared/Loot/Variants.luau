@@ -7,7 +7,7 @@ export type Variant = {
 	chance: number, -- when a spot refills
 	pay: number,
 	xp: number,
-	weight: number,
+	tough: number, -- times
 	fleas: number, -- extra ones
 	color: Color3,
 	tint: Vector3, -- multiplies the texture
@@ -16,10 +16,10 @@ export type Variant = {
 local rgb = Color3.fromRGB
 
 local list: { Variant } = {
-	{ key = "Golden", name = "Golden", chance = 0.05, pay = 4, xp = 2, weight = 1, fleas = 0, color = rgb(255, 208, 64), tint = Vector3.new(1.9, 1.3, 0.35) },
-	{ key = "Dreaming", name = "Dreaming", chance = 0.05, pay = 2, xp = 2, weight = 0.5, fleas = -1, color = rgb(150, 226, 255), tint = Vector3.new(0.75, 1.1, 1.75) },
-	{ key = "Rainbow", name = "Rainbow", chance = 0.008, pay = 10, xp = 5, weight = 1, fleas = 1, color = rgb(255, 120, 214), tint = Vector3.new(1.7, 0.7, 1.5) },
-	{ key = "Cursed", name = "Cursed", chance = 0.05, pay = 3, xp = 3, weight = 1.25, fleas = 2, color = rgb(196, 84, 255), tint = Vector3.new(0.75, 0.3, 1.25) },
+	{ key = "Golden", name = "Golden", chance = 0.05, pay = 4, xp = 2, tough = 1.3, fleas = 0, color = rgb(255, 208, 64), tint = Vector3.new(1.9, 1.3, 0.35) },
+	{ key = "Dreaming", name = "Dreaming", chance = 0.05, pay = 2, xp = 2, tough = 0.6, fleas = -1, color = rgb(150, 226, 255), tint = Vector3.new(0.75, 1.1, 1.75) },
+	{ key = "Rainbow", name = "Rainbow", chance = 0.008, pay = 10, xp = 5, tough = 1.8, fleas = 1, color = rgb(255, 120, 214), tint = Vector3.new(1.7, 0.7, 1.5) },
+	{ key = "Cursed", name = "Cursed", chance = 0.05, pay = 3, xp = 3, tough = 1.5, fleas = 2, color = rgb(196, 84, 255), tint = Vector3.new(0.75, 0.3, 1.25) },
 }
 
 local Variants = { list = list }

@@ -9,10 +9,10 @@ local Dash = require(ReplicatedStorage.Shared.Dash)
 local Island = require(ReplicatedStorage.Shared.Island)
 local JobService = require(script.Parent.JobService)
 local Levels = require(ReplicatedStorage.Shared.Levels)
-local LootService = require(script.Parent.LootService)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PlayerState = require(script.Parent.PlayerState)
 local RaceService = require(script.Parent.RaceService)
+local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 
 local D = Config.dash
 local FASTEST = 1.9 -- times running speed, to allow for bounces, diagonal shortcuts and a slow connection
@@ -46,7 +46,7 @@ local function finish(player: Player, run: Run)
 	if paid then
 		restUntil[player] = os.clock() + D.rest
 		local need = Levels.need(Levels.of(player)) * (1 + D.perTier * (tier - 1))
-		coins, xp = math.round(need * (D.coins :: any)[medal]), math.round(need * (D.xp :: any)[medal])
+		coins, xp = math.round(Upgrades.wage(player) * (1 + D.perTier * (tier - 1)) * (D.coins :: any)[medal]), math.round(need * (D.xp :: any)[medal])
 		PlayerState.pay(player, coins)
 		PlayerState.addXp(player, xp)
 		RaceService.add(player, (D.points :: any)[medal])
@@ -77,7 +77,7 @@ end
 
 function DashService.start()
 	Net.event("DashStart").OnServerEvent:Connect(function(player: Player, tier: any)
-		if runs[player] or not PlayerState.allow(player, "dash", 1) or LootService.holding(player) then
+		if runs[player] or not PlayerState.allow(player, "dash", 1) or (player:GetAttribute("Stack") :: number? or 0) > 0 then
 			return
 		end
 		local deepest = player:GetAttribute("DashTier") :: number? or 1

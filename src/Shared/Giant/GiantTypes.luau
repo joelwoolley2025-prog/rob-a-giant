@@ -19,10 +19,6 @@ export type Pose = {
 	kneeR: Vector3,
 }
 
--- A step in a sequence. Negative times count back from the end of the phase.
--- "@rest" is the pose the giant fell asleep in, "@next" the one it settles into.
-export type Key = { at: number, pose: string }
-
 export type PartDef = {
 	name: string,
 	bone: string,
@@ -61,32 +57,41 @@ export type Skeleton = {
 	shin: number,
 }
 
-export type Waker = { key: string, name: string, bone: string, at: Vector3 }
+-- Somewhere that hurts. `out` is the way it faces, in bone space.
+export type Sore = { key: string, name: string, bone: string, at: Vector3, out: Vector3, worth: number }
 
 export type GiantDef = {
 	id: string,
 	displayName: string,
-	origin: CFrame,
 	skeleton: Skeleton,
 	poses: { [string]: Pose },
-	restPoses: { string },
-	wake: { Key },
-	stomps: { number }, -- seconds into the wake when a foot lands
-	shakes: { number }, -- seconds into the wake when it shakes itself like a wet dog
-	wakers: { Waker }, -- ticklish places: anyone brave enough can wake it here, on the beat
-	spawnAt: { bone: string, at: Vector3 },
+	restPoses: { string }, -- how he can lie when he has been knocked down
+	stance: Vector3, -- from the middle of his feet to the origin his poses are written around
+	sores: { Sore },
 	snorePeriod: number,
 	parts: { PartDef },
 }
 
+-- One thing he does, from start to finish. `from` and `to` are where his feet are, on the ground, facing -Z.
+export type Act = {
+	kind: string, -- a key of GiantActs
+	start: number,
+	lasts: number,
+	pace: number, -- multiplies every wind-up: below 1 is quicker
+	from: CFrame,
+	to: CFrame,
+	rest: string, -- the pose he lies in, for the acts that lie down or get up
+	side: number, -- -1 for his left hand, 1 for his right
+}
+
 -- Everything needed to know where the giant is at any server time.
 export type Cycle = {
-	phase: string, -- "Asleep" | "Stirring" | "Awake"
+	phase: string, -- "Awake" on his feet | "Asleep" knocked out | "Stirring" about to get up
 	start: number,
 	duration: number,
-	rest: string,
-	next: string,
-	stir: number, -- how unsettled it was (0 to 1) when this phase began
+	stage: number, -- how angry he is, 1 to 5
+	act: Act,
+	prev: Act, -- what he was doing before, so one act can melt into the next
 }
 
 export type Bones = { [string]: CFrame }
